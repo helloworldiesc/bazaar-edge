@@ -106,7 +106,7 @@ public final class Limit {
         String left = resetIn();
         if (s.sell || s.buy) return (s.sell && s.buy ? "Limit" : s.sell ? "Sell limit" : "Buy limit") + " hit, " + left + " left";
         if (savingForSells()) return "Near limit: sells only, " + left;
-        return s.used >= DAILY * 0.6 ? "Limit " + Text.coins(s.used) + "/15b, " + left + " left" : null;
+        return s.used >= DAILY * 0.6 ? String.format("Limit %.1fb/15b, ", s.used / 1e9) + left : null;
     }
 
     /** The same in full. */
