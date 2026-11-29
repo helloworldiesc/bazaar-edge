@@ -9,7 +9,7 @@ import { call, ask, yes, signIn, plain } from './common.mjs';
 
 const REPO = 'https://github.com/helloworldiesc/bazaar-edge';
 const DOWNLOAD = REPO + '/raw/live/bazaar-edge.jar';
-const WEBSITE = 'https://helloworldiesc.github.io/bazaar-edge/';
+const WEBSITE = 'https://bazaaredge.org/';
 const GREEN = 0x3ce08a;
 
 // ------------------------------------------------------------------ permissions

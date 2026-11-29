@@ -1,0 +1,13 @@
+# The website: npx wrangler@4 deploy -c site.toml
+name = "bazaaredge"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+# bazaaredge.org and www are added here once Cloudflare runs the domain's DNS
+
+[observability]
+enabled = false
+
+[assets]
+directory = "./docs"

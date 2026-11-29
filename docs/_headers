@@ -1,0 +1,6 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://statshandler.stat-handler.workers.dev; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+/fonts/*
+  Cache-Control: public, max-age=2592000
