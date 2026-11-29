@@ -13,8 +13,7 @@ async function main() {
   if (!process.env.CONNECT_TEST) {
     console.log('Checking the Cloudflare sign-in...');
     const who = spawnSync('npx --yes wrangler@4 whoami', { shell: true, encoding: 'utf8', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
-    if (!/You are logged in/.test(who.stdout + who.stderr)) throw new Error('not signed in to Cloudflare. Run this, approve it in the browser, then start again:
-  npx --yes wrangler@4 login');
+    if (!/You are logged in/.test(who.stdout + who.stderr)) throw new Error('not signed in to Cloudflare. Run this, approve it in the browser, then start again:\n  npx --yes wrangler@4 login');
   }
   const { me, guild } = await signIn();
   const channels = await call('GET', `/guilds/${guild.id}/channels`);
