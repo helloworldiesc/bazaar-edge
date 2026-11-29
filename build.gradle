@@ -58,6 +58,85 @@ processResources {
     dependsOn tasks.coreJar
     // the core ships inside the mod too, so a fresh install works on its own
     from(coreDir) { include 'bazaaredge-core.jar', 'bazaaredge-core.stamp' }
+    // where this build looks for updates
+    def repo = project.update_repo.trim()
+    inputs.property 'update_repo', repo
+    doLast { new File(destinationDir, 'bazaaredge-update.repo').text = repo }
+}
+
+// ---------------------------------------------------------------------------------------------- live updates
+// The signing key stays on the developer's machine; only its public half is in the repo and the mod.
+def updateKey = new File(System.getProperty('user.home'), '.bazaaredge/update-key')
+def updatePub = file('src/main/resources/bazaaredge-update.key')
+
+// gradlew newUpdateKey: once, to create the signing key
+tasks.register('newUpdateKey') {
+    doLast {
+        if (updateKey.exists()) throw new GradleException("There's already a key at ${updateKey}. Players' mods only trust that one.")
+        def kp = java.security.KeyPairGenerator.getInstance('Ed25519').generateKeyPair()
+        updateKey.parentFile.mkdirs()
+        updateKey.text = kp.private.encoded.encodeBase64().toString()
+        updatePub.text = kp.public.encoded.encodeBase64().toString()
+        println "Signing key created at ${updateKey}. Back it up: without it, players can't get live updates any more."
+    }
+}
+
+// gradlew signLive: puts the mod, the core and its signed update file in build/live
+def liveDir = layout.buildDirectory.dir('live')
+tasks.register('signLive') {
+    dependsOn tasks.jar
+    doLast {
+        if (!updateKey.exists()) throw new GradleException("No signing key at ${updateKey}. Run gradlew newUpdateKey once, or restore your backup.")
+        def out = liveDir.get().asFile
+        out.deleteDir()
+        out.mkdirs()
+        byte[] core = coreDir.get().file('bazaaredge-core.jar').asFile.bytes
+        def stamp = coreDir.get().file('bazaaredge-core.stamp').asFile.text.trim()
+        def api = (file('src/main/java/dev/bazaaredge/shim/Loader.java').text =~ /int API = (\d+);/)[0][1]
+        def name = "core-${stamp}.jar".toString()
+        def sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance('SHA-256').digest(core))
+        byte[] body = "stamp=${stamp}\napi=${api}\nminecraft=${project.minecraft_version}\nsize=${core.length}\nsha256=${sha}\nfile=${name}\n".toString().getBytes('UTF-8')
+        def priv = java.security.KeyFactory.getInstance('Ed25519')
+                .generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(updateKey.text.trim().decodeBase64()))
+        def s = java.security.Signature.getInstance('Ed25519')
+        s.initSign(priv)
+        s.update(body)
+        new File(out, name).bytes = core
+        new File(out, 'bazaar-edge.jar').bytes = tasks.jar.archiveFile.get().asFile.bytes
+        new File(out, 'update.txt').withOutputStream { o ->
+            o.write((s.sign().encodeBase64().toString() + '\n').getBytes('UTF-8'))
+            o.write(body)
+        }
+        // the files are signed byte for byte, so git must not touch line endings
+        new File(out, '.gitattributes').text = '* -text\n'
+        println "Signed update ${stamp} (loader API ${api}) in ${out}"
+    }
+}
+
+// gradlew publishLive: pushes the source, then sends the signed build to every player
+tasks.register('publishLive') {
+    dependsOn 'signLive'
+    doLast {
+        def git = { File dir, List<String> a ->
+            def pr = new ProcessBuilder(['git'] + a).directory(dir).redirectErrorStream(true).start()
+            def text = pr.inputStream.text.trim()
+            if (pr.waitFor() != 0) throw new GradleException("git ${a.join(' ')} failed:\n${text}")
+            text
+        }
+        if (project.update_repo.trim().isEmpty()) throw new GradleException('Set update_repo in gradle.properties first')
+        if (git(rootDir, ['status', '--porcelain'])) throw new GradleException('Commit your changes first, so the source matches what players get')
+        def url = git(rootDir, ['remote', 'get-url', 'origin'])
+        git(rootDir, ['push', '-u', 'origin', 'HEAD:main'])
+        // the live branch is always one commit, so old builds don't pile up in the repo
+        def out = liveDir.get().asFile
+        git(out, ['init', '-q', '-b', 'live'])
+        git(out, ['config', 'user.name', git(rootDir, ['config', 'user.name'])])
+        git(out, ['config', 'user.email', git(rootDir, ['config', 'user.email'])])
+        git(out, ['add', '-A'])
+        git(out, ['commit', '-q', '-m', "Live build ${project.mod_version}".toString()])
+        git(out, ['push', '-f', url, 'live'])
+        println 'Published. Players get it within a few minutes.'
+    }
 }
 
 // gradlew deployCore: puts the new core into the game's config folder; a running game picks it up within a second

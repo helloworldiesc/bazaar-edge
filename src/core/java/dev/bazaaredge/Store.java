@@ -101,6 +101,8 @@ public final class Store {
         public String entrance = "slide";
         /** Blur the world behind bazaar menus (strength from Minecraft's Menu Background Blur setting). */
         public boolean blurMenus = false;
+        /** Download signed updates and swap them in while playing. */
+        public boolean liveUpdates = true;
         /** Seconds between bazaar data refreshes. Hypixel updates it about every 20 s. */
         public int refreshSeconds = 20;
     }
@@ -136,6 +138,7 @@ public final class Store {
     }
 
     public static void saveSettings() {
+        System.setProperty("bazaaredge.updates", String.valueOf(prefs.liveUpdates)); // read by the loader's updater
         write("settings.json", settings);
         write("prefs.json", prefs);
     }

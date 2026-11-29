@@ -170,6 +170,8 @@ public final class SettingsScreen extends Screen {
                 y += ROW;
                 addRenderableWidget(cycle(colX, y, 280, () -> "Orders open with: /" + p.ordersCommand,
                         () -> p.ordersCommand = "bz".equals(p.ordersCommand) ? "managebazaarorders" : "bz"));
+                y += ROW;
+                addRenderableWidget(toggle(colX, y, 280, "Live updates", () -> p.liveUpdates, v -> { p.liveUpdates = v; Store.saveSettings(); }));
             }
             case "Flair" -> {
                 addRenderableWidget(cycle(colX, y, 280, () -> "Money rain: " + rainName(p.moneyRain),

@@ -1,0 +1,37 @@
+# Bazaar Edge
+
+A Hypixel SkyBlock bazaar flip planner for Fabric, Minecraft 26.2. It shows what to buy and sell and which slot to click
+next. It never clicks or types for you. The only command it sends is the one that opens your bazaar, when you type
+`/flip` or press its key.
+
+Not affiliated with Hypixel or Mojang. Hypixel doesn't approve any mod: use it at your own risk.
+
+## Install
+
+1. In your launcher, make a Minecraft 26.2 instance with Fabric, and add
+   [Fabric API](https://modrinth.com/mod/fabric-api).
+2. Download [bazaar-edge.jar](../../raw/live/bazaar-edge.jar) and put it in the instance's `mods` folder.
+3. Start the game and join SkyBlock. `/bzedge` shows help, `/flip` starts.
+
+## Live updates
+
+You only install it once. Every two minutes the mod checks this repo's `live` branch, and a newer version is swapped in
+while you play. Chat says "Updated live" when that happens.
+
+This means new code from this project runs in your game automatically, so only install it if you trust the developer.
+
+- Updates must be signed with a key that only the developer has. Anything else is refused, even from this repo.
+- An update that fails to load is undone.
+- Nothing about you is sent: the mod only downloads.
+- To turn it off: settings, Orders tab, "Live updates".
+
+Now and then a change needs a fresh download of the jar. The mod tells you in chat.
+
+## Developing
+
+- `gradlew build` builds the mod into `build/libs`.
+- `gradlew deployCore` swaps a new core into your own running game (set `deploy_dir` in `~/.gradle/gradle.properties`).
+- `gradlew publishLive` pushes the source, then signs the build and sends it to every player. It needs the signing key
+  in `~/.bazaaredge/update-key`.
+- Raise `API` in `Loader.java` when anything under `src/main` changes in a way the core depends on. Players with an
+  older jar are then asked to download the new one instead of getting a core that doesn't fit.

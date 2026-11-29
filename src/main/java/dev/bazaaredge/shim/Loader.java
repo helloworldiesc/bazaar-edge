@@ -44,16 +44,21 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  * (the "core": engine, guide, panel, popups) from config/bazaaredge/core/core.jar. When that file changes, the core
  * is swapped in place within about a second: the old one saves and hands over its state, the new one carries on.
  *
- * Updates: build and copy a new core.jar into that folder (gradlew deployCore does it). The jar that ships inside this
- * mod is used when the folder has nothing newer.
+ * Updates: {@link Updater} downloads signed ones into that folder; while developing, gradlew deployCore copies a fresh
+ * build there. The jar that ships inside this mod is used when the folder has nothing newer. A core that won't load is
+ * replaced by the one before it.
  */
 public class Loader implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("BazaarEdge");
     private static final String CORE_CLASS = "dev.bazaaredge.BazaarEdge";
 
-    private static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("bazaaredge").resolve("core");
-    private static final Path CORE = DIR.resolve("core.jar");
-    private static final Path STAMP = DIR.resolve("core.stamp");
+    /** What a core may expect of this loader. Raise it when Hooks, the mixins or the resources change. */
+    static final int API = 1;
+
+    static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("bazaaredge").resolve("core");
+    static final Path CORE = DIR.resolve("core.jar");
+    static final Path STAMP = DIR.resolve("core.stamp");
+    static final Path PREVIOUS = DIR.resolve("core.previous.jar");
 
     private static volatile Hooks hooks;
     private static URLClassLoader loader;
@@ -83,6 +88,7 @@ public class Loader implements ClientModInitializer {
 
         installBundledIfNewer();
         load(new HashMap<>(), false);
+        Updater.start();
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             String cmd;
@@ -154,9 +160,9 @@ public class Loader implements ClientModInitializer {
         try (InputStream stampIn = Loader.class.getResourceAsStream("/bazaaredge-core.stamp")) {
             if (stampIn == null) return;
             long bundled = Long.parseLong(new String(stampIn.readAllBytes(), StandardCharsets.UTF_8).trim());
-            long onDisk = Files.exists(STAMP) ? Long.parseLong(Files.readString(STAMP).trim()) : -1;
-            if (Files.exists(CORE) && onDisk >= bundled) return;
+            if (Files.exists(CORE) && installedStamp() >= bundled) return;
             Files.createDirectories(DIR);
+            Files.deleteIfExists(PREVIOUS); // made for an older loader
             try (InputStream jar = Loader.class.getResourceAsStream("/bazaaredge-core.jar")) {
                 if (jar == null) return;
                 Files.copy(jar, CORE, StandardCopyOption.REPLACE_EXISTING);
@@ -164,6 +170,15 @@ public class Loader implements ClientModInitializer {
             Files.writeString(STAMP, String.valueOf(bundled));
         } catch (Exception e) {
             LOG.warn("Couldn't install the bundled core", e);
+        }
+    }
+
+    /** When the installed core was built, or -1. */
+    static long installedStamp() {
+        try {
+            return Files.exists(STAMP) ? Long.parseLong(Files.readString(STAMP).trim()) : -1;
+        } catch (Exception e) {
+            return -1;
         }
     }
 
@@ -199,6 +214,8 @@ public class Loader implements ClientModInitializer {
         try {
             if (!Files.exists(CORE)) { LOG.error("No core at {}", CORE); return; }
             long t = Files.getLastModifiedTime(CORE).toMillis(), s = Files.size(CORE);
+            loadedTime = seenTime = t; // also when it fails: the same broken file isn't tried again every second
+            loadedSize = seenSize = s;
             // load from a copy, so the original can be overwritten by the next build while this one is in use
             Path copy = DIR.resolve("loaded-" + System.currentTimeMillis() + ".jar");
             Files.copy(CORE, copy, StandardCopyOption.REPLACE_EXISTING);
@@ -207,10 +224,6 @@ public class Loader implements ClientModInitializer {
             h.start(keys, carried == null ? new HashMap<>() : carried);
             loader = cl;
             loadedCopy = copy;
-            loadedTime = t;
-            loadedSize = s;
-            seenTime = t;
-            seenSize = s;
             hooks = h;
             if (previous != null) try { previous.close(); } catch (Exception ignored) {}
             if (previousCopy != null) try { Files.deleteIfExists(previousCopy); } catch (Exception ignored) {}
@@ -219,7 +232,22 @@ public class Loader implements ClientModInitializer {
             LOG.info("Core loaded from {}", copy.getFileName());
         } catch (Throwable e) {
             LOG.error("Couldn't load the core", e);
-            say("Update failed to load: " + e.getClass().getSimpleName() + ". Check the log.");
+            if (restorePrevious()) {
+                say("An update didn't load, so the version before it is back.");
+                load(carried, false);
+            } else say("Update failed to load: " + e.getClass().getSimpleName() + ". Check the log.");
+        }
+    }
+
+    /** Puts the core from before the last update back, once. The stamp stays, so the broken one isn't fetched again. */
+    private static boolean restorePrevious() {
+        try {
+            if (!Files.exists(PREVIOUS)) return false;
+            Files.move(PREVIOUS, CORE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return true;
+        } catch (Exception e) {
+            LOG.warn("Couldn't put the previous core back", e);
+            return false;
         }
     }
 
@@ -230,7 +258,7 @@ public class Loader implements ClientModInitializer {
         } catch (Exception ignored) {}
     }
 
-    private static void say(String msg) {
+    static void say(String msg) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         mc.player.sendSystemMessage(Component.literal("[Bazaar Edge] ").withStyle(ChatFormatting.AQUA)
