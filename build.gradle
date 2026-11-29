@@ -3,7 +3,13 @@ plugins {
     id 'java'
 }
 
-version = project.mod_version
+// gradlew ... -Pmc=26.1.2 builds the older version into build-26.1.2; without it, 26.2 into build
+def mc = (findProperty('mc') ?: project.minecraft_version).toString()
+def ported = mc != project.minecraft_version
+def liveBranch = ported ? "live-${mc}".toString() : 'live'
+if (ported) layout.buildDirectory = layout.projectDirectory.dir("build-${mc}")
+
+version = ported ? "${project.mod_version}+${mc}".toString() : project.mod_version
 group = 'dev.bazaaredge'
 base { archivesName = 'bazaar-edge' }
 
@@ -13,9 +19,9 @@ repositories {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    minecraft "com.mojang:minecraft:${mc}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${ported ? project.property("fabric_version_" + mc) : project.fabric_version}"
 }
 
 java {
@@ -44,6 +50,24 @@ sourceSets {
     }
 }
 
+// The older version's differences, applied to a copy of the source when building for it
+if (ported) {
+    def portedDir = layout.buildDirectory.dir('ported')
+    def port = tasks.register('portSources', Sync) {
+        from('src') { include 'main/java/**', 'core/java/**' }
+        into portedDir
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            if (line.contains('Screenshot.grab(')) return null // the preview's screenshots: not there before 26.2
+            line.replaceAll(/\bgui\.screen\(\)/, 'screen').replaceAll(/\bgui\.setScreen\(/, 'setScreen(')
+        }
+    }
+    sourceSets.main.java.srcDirs = [portedDir.map { it.dir('main/java') }]
+    sourceSets.core.java.srcDirs = [portedDir.map { it.dir('core/java') }]
+    tasks.named('compileJava') { dependsOn port }
+    tasks.named('compileCoreJava') { dependsOn port }
+}
+
 def coreDir = layout.buildDirectory.dir('core')
 tasks.register('coreJar', Jar) {
     from sourceSets.core.output
@@ -53,15 +77,21 @@ tasks.register('coreJar', Jar) {
 }
 
 processResources {
+    def range = ported ? ">=${mc} <${project.minecraft_version}".toString() : ">=${mc} <26.3".toString()
     inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand 'version': project.version }
+    inputs.property 'range', range
+    filesMatching('fabric.mod.json') { expand 'version': project.version, 'minecraft_range': range }
     dependsOn tasks.coreJar
     // the core ships inside the mod too, so a fresh install works on its own
     from(coreDir) { include 'bazaaredge-core.jar', 'bazaaredge-core.stamp' }
     // where this build looks for updates
     def repo = project.update_repo.trim()
     inputs.property 'update_repo', repo
-    doLast { new File(destinationDir, 'bazaaredge-update.repo').text = repo }
+    inputs.property 'update_branch', liveBranch
+    doLast {
+        new File(destinationDir, 'bazaaredge-update.repo').text = repo
+        new File(destinationDir, 'bazaaredge-update.branch').text = liveBranch
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- live updates
@@ -95,7 +125,7 @@ tasks.register('signLive') {
         def api = (file('src/main/java/dev/bazaaredge/shim/Loader.java').text =~ /int API = (\d+);/)[0][1]
         def name = "core-${stamp}.jar".toString()
         def sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance('SHA-256').digest(core))
-        byte[] body = "stamp=${stamp}\napi=${api}\nminecraft=${project.minecraft_version}\nsize=${core.length}\nsha256=${sha}\nfile=${name}\n".toString().getBytes('UTF-8')
+        byte[] body = "stamp=${stamp}\napi=${api}\nminecraft=${mc}\nsize=${core.length}\nsha256=${sha}\nfile=${name}\n".toString().getBytes('UTF-8')
         def priv = java.security.KeyFactory.getInstance('Ed25519')
                 .generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(updateKey.text.trim().decodeBase64()))
         def s = java.security.Signature.getInstance('Ed25519')
@@ -130,13 +160,13 @@ tasks.register('publishLive') {
         git(rootDir, ['push', '-u', 'origin', 'HEAD:main'])
         // the live branch is always one commit, so old builds don't pile up in the repo
         def out = liveDir.get().asFile
-        git(out, ['init', '-q', '-b', 'live'])
+        git(out, ['init', '-q', '-b', liveBranch])
         git(out, ['config', 'user.name', git(rootDir, ['config', 'user.name'])])
         git(out, ['config', 'user.email', git(rootDir, ['config', 'user.email'])])
         git(out, ['add', '-A'])
         git(out, ['commit', '-q', '-m', "Live build ${project.mod_version}".toString()])
-        git(out, ['push', '-f', url, 'live'])
-        println 'Published. Players get it within a few minutes.'
+        git(out, ['push', '-f', url, liveBranch])
+        println "Published to ${liveBranch}. Players on ${mc} get it within a few minutes."
     }
 }
 
@@ -144,6 +174,7 @@ tasks.register('publishLive') {
 tasks.register('deployCore') {
     dependsOn tasks.coreJar
     doLast {
+        if (ported) throw new GradleException('deployCore is for the 26.2 game')
         def dir = project.findProperty('deploy_dir')
         if (dir == null) throw new GradleException("Set deploy_dir in ~/.gradle/gradle.properties to the game's config/bazaaredge/core folder")
         def target = new File(dir)

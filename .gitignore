@@ -1,6 +1,7 @@
 # Gradle and build output
 .gradle/
 build/
+build-*/
 out/
 bin/
 

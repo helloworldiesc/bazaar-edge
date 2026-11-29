@@ -50,7 +50,8 @@ final class Updater {
     static void start() {
         String repo = resource("/bazaaredge-update.repo"), key = resource("/bazaaredge-update.key");
         if (repo.isEmpty() || key.isEmpty()) return; // a build without an update channel
-        String base = "https://raw.githubusercontent.com/" + repo + "/live/";
+        String branch = resource("/bazaaredge-update.branch"); // each Minecraft version has its own
+        String base = "https://raw.githubusercontent.com/" + repo + "/" + (branch.isEmpty() ? "live" : branch) + "/";
         Thread t = new Thread(() -> {
             while (true) {
                 try {

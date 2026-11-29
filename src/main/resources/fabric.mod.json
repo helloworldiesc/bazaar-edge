@@ -11,7 +11,7 @@
   "mixins": ["bazaaredge.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.0",
-    "minecraft": ">=26.2 <26.3",
+    "minecraft": "${minecraft_range}",
     "java": ">=25",
     "fabric-api": "*"
   }

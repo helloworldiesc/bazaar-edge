@@ -8,14 +8,15 @@ Not affiliated with Hypixel or Mojang. Hypixel doesn't approve any mod: use it a
 
 ## Install
 
-1. In your launcher, make a Minecraft 26.2 instance with Fabric, and add
+1. In your launcher, make a Minecraft 26.2 (or 26.1.2) instance with Fabric, and add
    [Fabric API](https://modrinth.com/mod/fabric-api).
-2. Download [bazaar-edge.jar](../../raw/live/bazaar-edge.jar) and put it in the instance's `mods` folder.
+2. Download the jar for your version and put it in the instance's `mods` folder:
+   [26.2](../../raw/live/bazaar-edge.jar) or [26.1.2](../../raw/live-26.1.2/bazaar-edge.jar).
 3. Start the game and join SkyBlock. `/bzedge` shows help, `/flip` starts.
 
 ## Live updates
 
-You only install it once. Every two minutes the mod checks this repo's `live` branch, and a newer version is swapped in
+You only install it once. Every two minutes the mod checks this repo's `live` branch (one per Minecraft version), and a newer version is swapped in
 while you play. Chat says "Updated live" when that happens.
 
 This means new code from this project runs in your game automatically, so only install it if you trust the developer.
@@ -58,6 +59,8 @@ Profit is what the mod reports, so it can't be proven.
 
 - `gradlew build` builds the mod into `build/libs`.
 - `gradlew deployCore` swaps a new core into your own running game (set `deploy_dir` in `~/.gradle/gradle.properties`).
+- Add `-Pmc=26.1.2` to build, sign or publish the 26.1.2 version. It's the same source with a few lines swapped by rules
+  in `build.gradle`, and players on it get updates from the `live-26.1.2` branch.
 - `gradlew publishLive` pushes the source, then signs the build and sends it to every player. It needs the signing key
   in `~/.bazaaredge/update-key`.
 - Raise `API` in `Loader.java` when anything under `src/main` changes in a way the core depends on. Players with an
