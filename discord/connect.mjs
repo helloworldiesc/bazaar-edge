@@ -3,13 +3,19 @@
 // It makes the three webhooks (wins, updates, leaderboard) and hands them, the counter channel and the bot token straight
 // to Cloudflare as secrets. They aren't saved on this computer or printed. Safe to run again.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { call, ask, yes, signIn, plain, botToken } from './common.mjs';
 
 const WORKER = 'statshandler', HOOK_NAME = 'Bazaar Edge';
 
 async function main() {
   console.log('Connects your Discord to the Bazaar Edge server\n');
+  if (!process.env.CONNECT_TEST) {
+    console.log('Checking the Cloudflare sign-in...');
+    const who = spawnSync('npx --yes wrangler@4 whoami', { shell: true, encoding: 'utf8', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+    if (!/You are logged in/.test(who.stdout + who.stderr)) throw new Error('not signed in to Cloudflare. Run this, approve it in the browser, then start again:
+  npx --yes wrangler@4 login');
+  }
   const { me, guild } = await signIn();
   const channels = await call('GET', `/guilds/${guild.id}/channels`);
   const find = (name, types) => channels.find((c) => types.includes(c.type) && plain(c.name) === name);
