@@ -292,6 +292,11 @@ public final class Tracker {
         String low = line.toLowerCase(java.util.Locale.ROOT);
         Matcher max = MAX_ORDERS.matcher(line);
         if (max.find()) { Orders.limitIs(Integer.parseInt(max.group(1))); return; }
+        if (low.contains("reached the daily limit")) {
+            // "You reached the daily limit in items value that you may sell on the bazaar!"
+            Guide.dailyLimit(low.contains("sell"));
+            return;
+        }
         if (low.contains("on cooldown")) { Guide.cooldown(low.contains("minute") ? 60 : 30); return; }
         if (low.contains("nothing to claim")) { Guide.nothingToClaim(); return; }
         if (low.contains("goods to claim")) { Guide.goodsToClaim(); return; }
@@ -330,6 +335,7 @@ public final class Tracker {
             double total = Text.parseNumber(m.group(4));
             Orders.Side side = buy ? Orders.Side.BUY : Orders.Side.SELL;
             Orders.added(side, name, amount, total / Math.max(1, amount));
+            dev.bazaaredge.game.Limit.placed(total);
             String id = Poller.idForName(name);
             Flip f = Poller.liveFlip(id);
             double predicted = f == null ? Double.NaN : (buy ? f.buyHours() * amount / Math.max(1, f.qty())
@@ -377,6 +383,7 @@ public final class Tracker {
             Orders.removed(Orders.Side.BUY, name);
             double total = Text.parseNumber(m.group(3));
             Orders.added(Orders.Side.SELL, name, n, total / Math.max(1, n));
+            dev.bazaaredge.game.Limit.placed(total);
             pending.put(Orders.Side.SELL + ":" + Poller.nameKey(name), new Pending(System.currentTimeMillis(), Double.NaN, 1));
             Guide.onOrderPlaced(Orders.Side.SELL, name);
             placed();

@@ -320,6 +320,16 @@ public final class Guide {
         Fx.info("Inventory full: make room to claim");
     }
 
+    /** "You reached the daily limit in items value that you may sell on the bazaar!" */
+    public static void dailyLimit(boolean sell) {
+        Limit.reached(sell);
+        if (flowSell == sell) endFlow();
+        forgetPick();
+    }
+
+    /** What's claimed and can be listed now: nothing once the daily sell limit is reached (it stays remembered). */
+    private static Map<String, Long> listable() { return Limit.noSell() ? Map.of() : toSell; }
+
     private static void endFlow() { flowId = null; flowName = null; flowUntil = 0; }
 
     private static String stashType;   // "material" or "item" when Hypixel put claimed things in your stash
@@ -382,7 +392,7 @@ public final class Guide {
 
     private static Flip computePick() {
         Poller.Snapshot s = Poller.snapshot();
-        if (s == null) return null;
+        if (s == null || Limit.noBuy()) return null;
         double coins = Store.settings.purse * 0.99; // a little headroom: the purse moves between reads
         if (focusId != null && !skipped.contains(focusId) && !Poller.orderedIds.contains(focusId)) {
             Flip live = liveFor(focusId);
@@ -587,10 +597,12 @@ public final class Guide {
         // coins first: they need no inventory space and free an order slot, which the claimed items need to be listed
         Orders.Order claim = null;
         for (Orders.Order o : Orders.managed()) if ((o.claimable || o.full()) && o.side == Orders.Side.SELL) { claim = o; break; }
-        if (claim == null) for (Orders.Order o : Orders.managed()) if (o.claimable || o.full()) { claim = o; break; }
+        boolean noRoom = Limit.noSell() && (invFull || Stock.freeSlots() == 0); // items can't be claimed, nor sold to make room
+        if (claim == null) for (Orders.Order o : Orders.managed())
+            if ((o.claimable || o.full()) && !(noRoom && o.side == Orders.Side.BUY)) { claim = o; break; }
         // 2. claimed items to sell
         pruneToSell();
-        String sellKey = toSell.isEmpty() ? null : toSell.keySet().iterator().next();
+        String sellKey = listable().isEmpty() ? null : toSell.keySet().iterator().next();
         // 3. undercut orders: relist the ones worth the coins; cancel the ones that block a slot for nothing
         Orders.Order fix = null, drop = null;
         ignoredSmall.clear();
@@ -599,6 +611,8 @@ public final class Guide {
         boolean needSlot = slotsFull() && (waitingPick() != null || !waitingForSlot().isEmpty());
         for (Orders.Order o : Orders.managed()) {
             if (!o.undercut()) continue;
+            // it couldn't be relisted today: leave it up, it can still fill
+            if (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy()) continue;
             if (!o.mine) {
                 // a co-op member's: relisting it uses one of your slots, and cancelling it doesn't free one of yours
                 if (!slotsFull() && worthFixing(o) && Tracker.placedRecently(o.side, o.name, 12) < 3 && fix == null) fix = o;
@@ -644,6 +658,12 @@ public final class Guide {
                     : "All " + Orders.mine().size() + " slots are in use. Claim or cancel one first", "Exit this menu"),
                     Tone.WARN, null, null, ordersCommand(), List.of());
         }
+
+        // the daily limit: an order started now would only be refused
+        boolean sellPage = m != null && (m.kind == Menu.Kind.SELL_PRICE || m.kind == Menu.Kind.CONFIRM_SELL);
+        if (placingNow && (sellPage ? Limit.noSell() : Limit.noBuy()))
+            return new Step(closeSlot(m), "Daily " + (sellPage ? "sell" : "buy") + " limit reached: exit",
+                    List.of("Hypixel refuses new ones until 00:00 GMT, in " + Limit.resetIn()), Tone.WARN, null, null, ordersCommand(), List.of());
 
         // in the middle of buying or selling something: carry on with that, news can wait
         Step held = continueFlow(m, now);
@@ -691,7 +711,7 @@ public final class Guide {
         }
 
         // claiming needs inventory space: make room first (sell stock, throw junk)
-        if (claim != null && (invFull || Stock.freeSlots() == 0)) {
+        if (claim != null && claim.side == Orders.Side.BUY && (invFull || Stock.freeSlots() == 0)) {
             Step room = stockStep(m, true);
             if (room != null) return room;
         }
@@ -735,6 +755,7 @@ public final class Guide {
         boolean inMenu = m != null && m.isBazaar();
         List<String> d = new ArrayList<>();
         d.add(waitReason());
+        if (Limit.noSell()) d.add("Leave your sell offers up: they still fill, but can't be relisted today");
         if (coopNote() != null) d.add(coopNote());
         String keep = stockNote();
         if (keep != null) d.add(keep);
@@ -764,6 +785,7 @@ public final class Guide {
     public static String waitReason() {
         Poller.Snapshot s = Poller.snapshot();
         int free = Store.settings.orderSlots - Orders.mine().size();
+        if (Limit.noSell() || Limit.noBuy()) return Limit.note();
         if (free <= 0) return "All order slots in use";
         if (Store.settings.purse < 50_000) return "All your coins are in orders";
         if (s != null && s.plan().limitedBy().startsWith("coins")) return "Not enough free coins for a good flip";
@@ -810,6 +832,7 @@ public final class Guide {
             if (!toSell.containsKey(Poller.nameKey(nm)))
                 return wrongButton(m, nm, "This is a sell offer, but you're buying " + nm, "Create Buy Order");
         }
+        if (flowSell ? Limit.noSell() : Limit.noBuy()) { endFlow(); return null; }
         if (flowSell) {
             // a sell offer needs a slot too: if the last one went (say, to a buy order) mid-way, stop steering you to
             // list it; the full-slots steps take over, and this picks up again once one frees
@@ -849,7 +872,7 @@ public final class Guide {
     /** Inventory items worth listing as a sell offer (far more than selling instantly) while every slot is taken. */
     private static List<Stock.Item> waitingForSlot() {
         List<Stock.Item> out = new ArrayList<>();
-        if (!slotsFull()) return out;
+        if (!slotsFull() || Limit.noSell()) return out;
         for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && it.offerGain() >= Stock.OFFER_GAIN) out.add(it);
         return out;
     }
@@ -865,6 +888,8 @@ public final class Guide {
     }
 
     private static Step stockStep(Menu m, boolean needRoom) {
+        if (Limit.noSell()) return needRoom ? new Step(-1, "Inventory full", List.of("Daily sell limit reached: nothing can be sold for " + Limit.resetIn()),
+                Tone.WARN, null, null, ordersCommand(), List.of()) : null;
         List<Stock.Item> items = Stock.scan();
         for (Stock.Item it : items) {
             if (it.action() == Stock.Action.JUNK) continue;
@@ -895,7 +920,7 @@ public final class Guide {
      * rule as stockStep: not junk, worth 20k+, and an offer wouldn't earn enough more to be worth waiting). Else null.
      */
     private static Stock.Item instantHere(Menu m) {
-        if (m == null || m.kind != Menu.Kind.ITEM || m.title == null) return null;
+        if (Limit.noSell() || m == null || m.kind != Menu.Kind.ITEM || m.title == null) return null;
         for (Stock.Item it : Stock.scan()) {
             if (it.action() == Stock.Action.JUNK || it.offerGain() >= Stock.OFFER_GAIN) continue;
             if (Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
@@ -1210,7 +1235,7 @@ public final class Guide {
         // Hypixel refused to claim items for lack of space (a big order fills your inventory on the first claim): make
         // room first, starting with what's already claimed and waiting to be listed, then claim the rest
         if (claim != null && claim.slotIndex >= 0 && claim.side == Orders.Side.BUY && (invFull || Stock.freeSlots() == 0)) {
-            if (!slotsFull()) for (Map.Entry<String, Long> e : toSell.entrySet()) {
+            if (!slotsFull()) for (Map.Entry<String, Long> e : listable().entrySet()) {
                 String nm = displayNames.getOrDefault(e.getKey(), e.getKey());
                 Step s = clickInInventory(m, nm, List.of("Inventory full: list these to make room",
                         "Then claim the rest of " + claim.name), Tone.NORMAL, bz(nm), marks);
@@ -1218,7 +1243,7 @@ public final class Guide {
             }
             // no slot to list them in: free one by cancelling the order that's least worth keeping
             Orders.Order free = drop != null ? drop : fix;
-            if (slotsFull() && !toSell.isEmpty() && free != null && free.slotIndex >= 0) {
+            if (slotsFull() && !listable().isEmpty() && free != null && free.slotIndex >= 0) {
                 intendedOrder = free;
                 stepItem = free.id;
                 String nm = displayNames.getOrDefault(toSell.keySet().iterator().next(), "");
@@ -1255,7 +1280,7 @@ public final class Guide {
             }
         }
         if (cancelCooling && (fix != null || drop != null)) {
-            for (Map.Entry<String, Long> e : toSell.entrySet()) {
+            for (Map.Entry<String, Long> e : listable().entrySet()) {
                 String nm = displayNames.getOrDefault(e.getKey(), e.getKey());
                 Step inv = clickInInventory(m, nm, List.of("Relist " + e.getValue() + "x now: another cancel straight away has to wait",
                         "Then come back for the next one"), Tone.NORMAL, bz(nm), marks);
@@ -1282,8 +1307,8 @@ public final class Guide {
             return new Step(drop.slotIndex, "Cancel: " + drop.name, List.of("Undercut, and outbidding isn't worth it now (thin trading or the gap closed)",
                     "Cancelling refunds " + Text.coins(drop.amount * drop.price) + " and frees a slot"), Tone.WARN, null, null, ordersCommand(), marks);
         }
-        if (!toSell.isEmpty() && !slotsFull()) {
-            for (Map.Entry<String, Long> e : toSell.entrySet()) {
+        if (!listable().isEmpty() && !slotsFull()) {
+            for (Map.Entry<String, Long> e : listable().entrySet()) {
                 String nm = displayNames.getOrDefault(e.getKey(), e.getKey());
                 Step inv = clickInInventory(m, nm, List.of("To sell " + e.getValue() + "x: quicker than leaving this menu"),
                         Tone.NORMAL, bz(nm), marks);
@@ -1308,6 +1333,12 @@ public final class Guide {
             return new Step(back == null ? closeSlot(m) : back.index(), "Wrong order: " + o.name, List.of("This one is fine. Go back and open "
                     + intendedOrder.name), Tone.WARN, null, null, ordersCommand(), List.of());
         }
+        if (o != null && !(o.full() || o.claimable) && (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy())) {
+            Menu.SlotText back = m.find("go back");
+            return new Step(back == null ? closeSlot(m) : back.index(), "Don't cancel " + o.name,
+                    List.of("It couldn't be relisted until 00:00 GMT, in " + Limit.resetIn(), "Left up, it can still fill"),
+                    Tone.WARN, null, null, ordersCommand(), List.of());
+        }
         long sinceCancel = System.currentTimeMillis() - cancelClickAt;
         if (o != null && o.undercut() && sinceCancel > 350 && sinceCancel < 5000) {
             Menu.SlotText s = m.find("cancel");
@@ -1323,7 +1354,7 @@ public final class Guide {
         if (o != null && o.side == Orders.Side.BUY && (o.full() || o.claimable)) {
             Menu.SlotText flip = m.find("flip");
             String price = betterPrice(o);
-            if (flip != null) return new Step(flip.index(), "Flip Order" + (price == null ? "" : ": " + price),
+            if (flip != null && !Limit.noSell()) return new Step(flip.index(), "Flip Order" + (price == null ? "" : ": " + price),
                     List.of("Turns it into a sell offer"), Tone.NORMAL, price, "sell price per unit",
                     bz(o.name), List.of());
         }
