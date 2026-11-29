@@ -2,6 +2,7 @@ package dev.bazaaredge.engine;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 
 import java.io.IOException;
 import java.net.URI;
@@ -22,8 +23,25 @@ public final class Live {
 
     private Live() {}
 
-    /** Everything that's ever sent. {@code name} is null for an anonymous flipper, {@code perHour} when it's too early. */
-    public record Report(String id, String name, double profit, Double perHour, int flips, double pending, int minutes) {}
+    /** The server said no, with a message for you. */
+    public static final class Refused extends RuntimeException {
+        public final int status;
+        public Refused(String message) { this(message, 0); }
+        public Refused(String message, int status) { super(message); this.status = status; }
+    }
+
+    /** The server's own answer inside an error, or null when it was something else (offline, timeout). */
+    public static Refused refused(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause()) if (c instanceof Refused r) return r;
+        return null;
+    }
+
+    /**
+     * Everything the live list is ever sent. {@code name} is null for an anonymous flipper, {@code perHour} when it's
+     * too early. {@code pass} (who you are) and {@code leaderboard} only go along when you joined the leaderboard.
+     */
+    public record Report(String id, String name, double profit, Double perHour, int flips, double pending, int minutes,
+                         String pass, boolean leaderboard) {}
 
     private record Leave(String id, boolean leave) {}
 
@@ -32,7 +50,7 @@ public final class Live {
         public String shownName() { return (name == null ? "Anonymous" : name) + (you ? " (you)" : ""); }
     }
 
-    public record Board(int live, List<Flipper> flippers) {
+    public record Board(int live, List<Flipper> flippers, boolean passExpired) {
         public double perHour() { return flippers.stream().mapToDouble(f -> Double.isNaN(f.perHour()) ? 0 : f.perHour()).sum(); }
         public double profit() { return flippers.stream().mapToDouble(Flipper::profit).sum(); }
         public double pending() { return flippers.stream().mapToDouble(Flipper::pending).sum(); }
@@ -63,7 +81,20 @@ public final class Live {
         });
     }
 
-    private static final class RawBoard { int live; List<RawFlipper> flippers; }
+    /** Sends something to the server and gives its answer; fails with {@link Refused} when it says no. */
+    public static CompletableFuture<JsonObject> post(String url, JsonObject body) {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", "BazaarEdge")
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        return HTTP.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(res -> {
+            JsonObject o = null;
+            try { o = GSON.fromJson(res.body(), JsonObject.class); } catch (RuntimeException ignored) {}
+            if (res.statusCode() == 200 && o != null) return o;
+            String msg = o != null && o.has("error") ? o.get("error").getAsString() : "The server isn't ready (" + res.statusCode() + ").";
+            throw new Refused(msg, res.statusCode());
+        });
+    }
+
+    private static final class RawBoard { int live; List<RawFlipper> flippers; boolean passExpired; }
     private static final class RawFlipper { String name; double profit; Double perHour; int flips; double pending; int minutes; boolean you; }
 
     public static Board parse(String json) {
@@ -75,6 +106,6 @@ public final class Live {
             String name = f.name != null && f.name.matches("[A-Za-z0-9_]{2,16}") ? f.name : null;
             out.add(new Flipper(name, f.profit, f.perHour == null ? Double.NaN : f.perHour, f.flips, f.pending, f.minutes, f.you));
         }
-        return new Board(raw == null ? 0 : Math.max(raw.live, out.size()), List.copyOf(out));
+        return new Board(raw == null ? 0 : Math.max(raw.live, out.size()), List.copyOf(out), raw != null && raw.passExpired);
     }
 }

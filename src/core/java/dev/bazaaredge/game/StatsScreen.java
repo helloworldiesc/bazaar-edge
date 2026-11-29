@@ -30,9 +30,13 @@ public final class StatsScreen extends Screen {
     private int maxScroll;
     private final Map<String, String> names = new HashMap<>(); // saved item key -> in-game name
 
-    /** One line of a tab. kind: 0 row, 1 heading, 2 big number, 3 note, 4 the choice of how you show to others. */
-    private record Row(int kind, String left, String mid, String right, int color, double bar, int barColor) {
+    /** One line of a tab. kind: 0 row, 1 heading, 2 big number, 3 note, 4 the choice of how you show to others, 5 the leaderboard switch. */
+    private record Row(int kind, String left, String mid, String right, int color, double bar, int barColor, Tracker.Entry sale) {
+        Row(int kind, String left, String mid, String right, int color, double bar, int barColor) { this(kind, left, mid, right, color, bar, barColor, null); }
+        /** A sale you can share: pointing at it shows a Share button. */
+        static Row sold(String l, String m, String r, int c, Tracker.Entry e) { return new Row(0, l, m, r, c, 0, 0, e); }
         static Row head(String s) { return new Row(1, s, "", "", 0, 0, 0); }
+        static Row board() { return new Row(5, "", "", "", 0, 0, 0); }
         static Row choice() { return new Row(4, "", "", "", 0, 0, 0); }
         static Row note(String s) { return new Row(3, s, "", "", 0, 0, 0); }
         static Row big(String label, String sub, String value, boolean negative) { return new Row(2, label, sub, value, negative ? -1 : 1, 0, 0); }
@@ -95,6 +99,13 @@ public final class StatsScreen extends Screen {
         Theme.grad(g, font, "BAZAAR EDGE  STATS", cx, ty, Theme.titleStops(), 5200, 1f, true, 0);
         int bw = Theme.w(font, "Close") + 8;
         Overlay.button(g, font, x + w - 8 - bw, ty - 2, bw, lh + 2, "Close", t.grey(), mx, my, this::onClose);
+        if (tab == 0 && FlexScreen.sessionWorthIt()) {
+            int lw = Theme.w(font, "Share session") + 8;
+            Overlay.button(g, font, x + w - 8 - bw - 4 - lw, ty - 2, lw, lh + 2, "Share session", t.accent(), mx, my, () -> {
+                FlexScreen f = FlexScreen.session(this);
+                if (f != null) minecraft.gui.setScreen(f);
+            });
+        }
         if (tab == 1) {
             String lbl = earnersSession ? "This session" : "All time";
             int lw = Theme.w(font, lbl) + 8;
@@ -162,7 +173,7 @@ public final class StatsScreen extends Screen {
             case 1 -> lh + 8;
             case 2 -> lh * 2 + 6;
             case 3 -> lh + 1;
-            case 4 -> lh + 9;
+            case 4, 5 -> lh + 9;
             default -> lh + 3;
         };
     }
@@ -182,6 +193,12 @@ public final class StatsScreen extends Screen {
                 Theme.txt(g, font, Theme.fit(font, row.mid(), inner - vw - 10), cx + vw + 10, ry + 3 + lh, t.grey(), false);
             }
             case 3 -> Theme.txt(g, font, Theme.fit(font, row.left(), inner), cx, ry, t.grey(), false);
+            case 5 -> {
+                if (ry < top || ry + rh > bottom) return;
+                boolean on = Store.prefs.leaderboard;
+                int bw = (inner - 8) / 3;
+                Overlay.button(g, font, cx, ry + 3, bw, lh + 3, on ? "Leave" : "Join", on ? t.grey() : t.good(), mx, my, () -> Flippers.setLeaderboard(!on));
+            }
             case 4 -> {
                 if (ry < top || ry + rh > bottom) return; // only when all of it shows, so no half-hidden button is clickable
                 String[] modes = {"name", "anonymous", "off"}, labels = {"My name", "Anonymous", "Off"};
@@ -202,8 +219,13 @@ public final class StatsScreen extends Screen {
                 int rw = Theme.w(font, row.right());
                 Theme.txt(g, font, row.right(), cx + inner - rw, ry + 1, row.color(), true);
                 int midRight = cx + inner - Math.max(rw, 54) - 8;
-                int mw = row.mid().isEmpty() ? 0 : Theme.w(font, row.mid());
-                if (mw > 0) Theme.txt(g, font, row.mid(), midRight - mw, ry + 1, t.grey(), false);
+                boolean share = row.sale() != null && hover && Flippers.available() && ry - 1 >= top && ry + rh <= bottom;
+                int mw = share ? Theme.w(font, "Share") + 8 : row.mid().isEmpty() ? 0 : Theme.w(font, row.mid());
+                if (share) Overlay.button(g, font, midRight - mw, ry - 1, mw, lh + 1, "Share", t.accent(), mx, my, () -> {
+                    FlexScreen f = FlexScreen.sale(this, row.sale());
+                    if (f != null) minecraft.gui.setScreen(f);
+                });
+                else if (mw > 0) Theme.txt(g, font, row.mid(), midRight - mw, ry + 1, t.grey(), false);
                 int leftMax = (mw > 0 ? midRight - mw - 6 : cx + inner - rw - 8) - cx;
                 Theme.txt(g, font, Theme.fit(font, row.left(), Math.max(20, leftMax)), cx, ry + 1, t.white(), false);
             }
@@ -385,7 +407,7 @@ public final class StatsScreen extends Screen {
         for (int i = log.size() - 1, n = 0; i >= 0 && n < 400; i--, n++) {
             Tracker.Entry e = log.get(i);
             switch (e.kind == null ? "" : e.kind) {
-                case "S" -> rows.add(Row.of("Sold " + e.qty + "x " + e.name, ago(e.t), Overlay.signed(e.profit), money(t, e.profit)));
+                case "S" -> rows.add(Row.sold("Sold " + e.qty + "x " + e.name, ago(e.t), Overlay.signed(e.profit), money(t, e.profit), e.profit >= 1 ? e : null));
                 case "B" -> rows.add(Row.of("Bought " + e.qty + "x " + e.name, ago(e.t), "-" + Text.coins(e.coins), t.grey()));
                 case "U" -> rows.add(Row.of("Sold " + e.qty + "x " + e.name, ago(e.t) + ", cost unknown", "+" + Text.coins(e.coins), t.grey()));
                 default -> {}
@@ -433,6 +455,11 @@ public final class StatsScreen extends Screen {
         rows.add(Row.head("Show me to others as"));
         rows.add(Row.choice());
         notes(rows, Flippers.explain());
+        rows.add(Row.head("Discord leaderboard"));
+        rows.add(Row.board());
+        notes(rows, !Store.prefs.leaderboard ? "Join to have your name, profit and flips added up each week and shown on the Discord."
+                : Flippers.onLeaderboard() ? "You're on it while you flip. Leaving deletes your totals."
+                : "Joined, but it only counts while others see your name. Choose My name above.");
         return rows;
     }
 

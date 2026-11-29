@@ -36,9 +36,23 @@ asks once, in chat, and sends nothing until you choose:
 - **Anonymous:** the same numbers without your name.
 - **Off:** nothing is sent.
 
-Your items, orders and purse are never shared. The server (in `server/`) keeps the list in memory only and drops you 45
-seconds after you stop. It doesn't show your address or keep a log. Names aren't checked against Mojang, so the list is
-for fun. Change it any time in settings, Orders tab, or with `/bzedge flippers`.
+Your items, orders and purse are never shared. The server (in `server/`) keeps the live list in memory only and drops
+you 45 seconds after you stop. It doesn't show your address or keep a log. Change it any time in settings, Orders tab,
+or with `/bzedge flippers`.
+
+## Discord
+
+Both are off until you use them:
+
+- **Share:** in Stats, "Share session", or point at a sale in History. You see the exact post first, and it only goes out
+  when you press "Post it". It shows your Minecraft name and picture, the profit, and the item or your session's numbers.
+- **Leaderboard:** in Stats, Live tab, or settings, Orders tab. Adds up your profit and flips each week and for all time
+  and shows them with your name. Only counts while live flippers shows your name. Leaving deletes your totals.
+
+For these two, the server checks that the account is yours with the signed chat key Mojang gives every player. Your login
+token and private key are never sent to it. It looks your current name up at playerdb.co, and Discord loads your picture
+from mc-heads.net. It keeps your leaderboard totals until you leave, and when you last shared a win for a day or two.
+Profit is what the mod reports, so it can't be proven.
 
 ## Developing
 

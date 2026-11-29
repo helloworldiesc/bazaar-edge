@@ -8,6 +8,14 @@ preview_urls = false
 [observability]
 enabled = false
 
+# the leaderboard, the live counter and new version posts
+[triggers]
+crons = ["*/6 * * * *"]
+
+# secrets, set with discord/connect.mjs: WINS_WEBHOOK, UPDATES_WEBHOOK, LEADERBOARD_WEBHOOK, BOT_TOKEN, COUNTER_CHANNEL_ID
+[vars]
+NOTES_URL = "https://raw.githubusercontent.com/helloworldiesc/bazaar-edge/live/notes.md"
+
 [[durable_objects.bindings]]
 name = "BOARD"
 class_name = "LiveBoard"

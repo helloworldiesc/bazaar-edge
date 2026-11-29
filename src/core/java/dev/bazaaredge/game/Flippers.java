@@ -22,7 +22,7 @@ public final class Flippers {
     private Flippers() {}
 
     /** The live flippers server (server/ in the repo). Empty: the whole feature stays hidden. */
-    private static final String URL = "https://statshandler.stat-handler.workers.dev/live";
+    private static final String SERVER = "https://statshandler.stat-handler.workers.dev", URL = SERVER.isEmpty() ? "" : SERVER + "/live";
 
     private static final long EVERY_MS = 15_000, MAX_WAIT_MS = 120_000;
 
@@ -38,6 +38,32 @@ public final class Flippers {
 
     /** There's a server to talk to. */
     public static boolean available() { return !URL.isEmpty(); }
+
+    public static String server(String path) { return SERVER + path; }
+
+    /** On the Discord leaderboard: joined, and showing your name. */
+    public static boolean onLeaderboard() { return available() && Store.prefs.leaderboard && mode().equals("name"); }
+
+    /** Joining starts counting from now; leaving deletes your totals from the server. */
+    public static void setLeaderboard(boolean join) {
+        Store.prefs.leaderboard = join;
+        Store.saveSettings();
+        if (join) { Account.passOrStart(); return; }
+        forget(true);
+    }
+
+    private static void forget(boolean mayRetry) {
+        Account.pass().thenCompose(pass -> {
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("pass", pass);
+            return Live.post(server("/forget"), o);
+        }).whenComplete((ok, err) -> {
+            Live.Refused r = Live.refused(err);
+            if (r != null && r.status == 401 && mayRetry) { Account.expired(); forget(false); return; }
+            Minecraft.getInstance().execute(() -> Fx.info(err == null ? "Your leaderboard totals are deleted"
+                    : "Couldn't delete your leaderboard totals. Turn it on and off again later"));
+        });
+    }
 
     /** You chose to take part, by name or anonymously. */
     public static boolean on() { return available() && (mode().equals("name") || mode().equals("anonymous")); }
@@ -76,9 +102,10 @@ public final class Flippers {
             if (!sharedAs.equals(mode())) { id = Live.newId(); sharedAs = mode(); }
             listed = true;
             double rate = Tracker.recentPerHour();
+            boolean board = onLeaderboard();
             done(Live.report(URL, new Live.Report(id, mode().equals("name") ? mc.getUser().getName() : null,
                     Tracker.sessionProfit(), Double.isNaN(rate) ? null : rate, Tracker.sessionFlips(), Profit.pending(),
-                    (int) (Tracker.sessionHours() * 60))), id);
+                    (int) (Tracker.sessionHours() * 60), board ? Account.passOrStart() : null, board)), id);
         } else done(Live.look(URL), id);
     }
 
@@ -88,6 +115,7 @@ public final class Flippers {
             if (err == null && on()) {
                 board = b;
                 boardAt = System.currentTimeMillis();
+                if (b.passExpired()) Account.expired();
             }
             if (err != null && !failed) BazaarEdge.LOG.info("Live flippers not reachable: {}", err.toString());
             failed = err != null;

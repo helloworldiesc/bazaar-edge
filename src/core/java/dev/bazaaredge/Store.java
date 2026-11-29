@@ -105,6 +105,8 @@ public final class Store {
         public String flippers = "ask";
         /** The chat question about it was shown. */
         public boolean flippersAsked = false;
+        /** On the Discord leaderboard (only with your name shown). */
+        public boolean leaderboard = false;
         /** The live flippers line in the panel. */
         public boolean flippersPanel = true;
         /** Download signed updates and swap them in while playing. */

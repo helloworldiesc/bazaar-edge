@@ -15,8 +15,8 @@ export class Board {
     this.hits = new Map();     // address -> { from, n }
   }
 
-  /** Returns [status, body]. `body` is the parsed report, or null to only look. */
-  handle(ip, body) {
+  /** Returns [status, body]. `body` is the parsed report, or null to only look. `player` is set when their account is checked. */
+  handle(ip, body, player = null) {
     const now = this.now();
     this.prune(now);
     if (!this.allow(ip, now)) return [429, { error: 'slow down' }];
@@ -33,10 +33,12 @@ export class Board {
           for (const f of this.flippers.values()) if (f.ip === ip) same++;
           if (same >= MAX_PER_IP || this.flippers.size >= MAX_FLIPPERS) return [429, { error: 'full' }];
         }
-        // a name someone live is already using can't be taken by anyone else
-        if (r.name) for (const [k, f] of this.flippers)
-          if (k !== id && f.name && f.name.toLowerCase() === r.name.toLowerCase()) { r.name = null; break; }
-        this.flippers.set(id, { ...r, ip, at: now });
+        if (r.name && player) r.name = player.name;
+        // a name someone live is already using can't be taken by anyone else, unless it's checked to be theirs
+        if (r.name) for (const [k, f] of this.flippers) if (k !== id && f.name && f.name.toLowerCase() === r.name.toLowerCase()) {
+          if (player) f.name = null; else { r.name = null; break; }
+        }
+        this.flippers.set(id, { ...r, checked: !!player, ip, at: now });
       }
     }
     return [200, this.list(id)];

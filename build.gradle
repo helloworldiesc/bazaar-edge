@@ -107,6 +107,7 @@ tasks.register('signLive') {
             o.write((s.sign().encodeBase64().toString() + '\n').getBytes('UTF-8'))
             o.write(body)
         }
+        new File(out, 'notes.md').bytes = file('NOTES.md').bytes // the newest entry is posted on the Discord
         // the files are signed byte for byte, so git must not touch line endings
         new File(out, '.gitattributes').text = '* -text\n'
         println "Signed update ${stamp} (loader API ${api}) in ${out}"

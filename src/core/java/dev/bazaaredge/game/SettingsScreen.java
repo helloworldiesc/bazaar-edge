@@ -179,6 +179,9 @@ public final class SettingsScreen extends Screen {
                     addRenderableWidget(cycle(colX, y, 280, () -> "Live flippers: " + flippersName(),
                             // Off comes first, so nobody passes through their name on the way to it
                             () -> Flippers.choose(next(new String[]{"off", "anonymous", "name"}, Flippers.mode()))));
+                    y += ROW;
+                    addRenderableWidget(cycle(colX, y, 280, () -> "Discord leaderboard: " + (!p.leaderboard ? "Off" : Flippers.onLeaderboard() ? "On" : "On (needs My name)"),
+                            () -> Flippers.setLeaderboard(!p.leaderboard)));
                 }
             }
             case "Flair" -> {
