@@ -335,7 +335,7 @@ public final class Tracker {
             double total = Text.parseNumber(m.group(4));
             Orders.Side side = buy ? Orders.Side.BUY : Orders.Side.SELL;
             Orders.added(side, name, amount, total / Math.max(1, amount));
-            dev.bazaaredge.game.Limit.placed(total);
+            dev.bazaaredge.game.Limit.placed(buy, name, total);
             String id = Poller.idForName(name);
             Flip f = Poller.liveFlip(id);
             double predicted = f == null ? Double.NaN : (buy ? f.buyHours() * amount / Math.max(1, f.qty())
@@ -361,6 +361,7 @@ public final class Tracker {
             b.held += n;
             b.heldCost += n * each;
             log("B", name, n, n * each, 0, 0, 0);
+            dev.bazaaredge.game.Limit.bought(name, n * each);
             Orders.removed(Orders.Side.BUY, name);
             if (!dev.bazaaredge.game.Flair.pop(name, false)) dev.bazaaredge.game.Fx.burst(0xFF8FB8FF);
             Guide.onItemsClaimed(name, n);
@@ -383,7 +384,7 @@ public final class Tracker {
             Orders.removed(Orders.Side.BUY, name);
             double total = Text.parseNumber(m.group(3));
             Orders.added(Orders.Side.SELL, name, n, total / Math.max(1, n));
-            dev.bazaaredge.game.Limit.placed(total);
+            dev.bazaaredge.game.Limit.placed(false, name, total);
             pending.put(Orders.Side.SELL + ":" + Poller.nameKey(name), new Pending(System.currentTimeMillis(), Double.NaN, 1));
             Guide.onOrderPlaced(Orders.Side.SELL, name);
             placed();

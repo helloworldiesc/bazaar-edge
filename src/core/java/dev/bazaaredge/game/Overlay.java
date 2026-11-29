@@ -803,7 +803,7 @@ public final class Overlay {
 
     private static String footerText(Poller.Snapshot snap) {
         if (Poller.lastError() != null) return "Offline, retrying";
-        String limit = Limit.note();
+        String limit = Limit.shortNote();
         if (limit != null) return limit;
         int watched = Store.history.coveredMinutes();
         if (watched < 30) return "Learning the market " + watched + "/30 min";

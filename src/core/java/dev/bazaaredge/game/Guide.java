@@ -297,6 +297,17 @@ public final class Guide {
         return Poller.liveFlip(id);
     }
 
+    /** Limit saver: the same flip with a smaller order when bigger ones barely filled today. */
+    private static Flip saver(Flip f) {
+        if (f == null || !Store.prefs.limitSaver || f.kind() != Flip.Kind.ORDER_FLIP || riskyAccepted.contains(f.id())) return f;
+        double cap = Limit.buyCap(f.name(), f.buyPrice());
+        Poller.Snapshot s = Poller.snapshot();
+        Market.Product p = s == null ? null : s.market().products.get(f.id());
+        if (f.cost() <= cap * 1.05 || p == null) return f;
+        Flip small = s.finder().orderFlip(p, cap);
+        return small == null || small.qty() < 1 ? f : small;
+    }
+
     /** The product the current step is about (for its picture), or null. */
     public static String stepItem() { return stepItem; }
 
@@ -392,13 +403,13 @@ public final class Guide {
 
     private static Flip computePick() {
         Poller.Snapshot s = Poller.snapshot();
-        if (s == null || Limit.noBuy()) return null;
+        if (s == null || Limit.noBuy() || Limit.savingForSells()) return null;
         double coins = Store.settings.purse * 0.99; // a little headroom: the purse moves between reads
         if (focusId != null && !skipped.contains(focusId) && !Poller.orderedIds.contains(focusId)) {
             Flip live = liveFor(focusId);
             if (live != null) {
                 if (live.cost() > coins) live = s.finder().orderFlip(s.market().products.get(focusId), coins);
-                if (live != null) return live;
+                if (live != null) return saver(live);
             }
         }
         List<Flip> picks = s.plan().picks();
@@ -414,7 +425,7 @@ public final class Guide {
             if (skipped.contains(f.id()) || Poller.orderedIds.contains(f.id())) continue;
             // the plan may predate your last spend: never suggest more than you can pay for right now
             if (f.cost() > coins) f = s.finder().orderFlip(s.market().products.get(f.id()), coins);
-            if (f != null) return f;
+            if (f != null) return saver(f);
         }
         return null;
     }
@@ -612,7 +623,7 @@ public final class Guide {
         for (Orders.Order o : Orders.managed()) {
             if (!o.undercut()) continue;
             // it couldn't be relisted today: leave it up, it can still fill
-            if (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy()) continue;
+            if (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy() || Limit.savingForSells()) continue;
             if (!o.mine) {
                 // a co-op member's: relisting it uses one of your slots, and cancelling it doesn't free one of yours
                 if (!slotsFull() && worthFixing(o) && Tracker.placedRecently(o.side, o.name, 12) < 3 && fix == null) fix = o;
@@ -785,7 +796,7 @@ public final class Guide {
     public static String waitReason() {
         Poller.Snapshot s = Poller.snapshot();
         int free = Store.settings.orderSlots - Orders.mine().size();
-        if (Limit.noSell() || Limit.noBuy()) return Limit.note();
+        if (Limit.noSell() || Limit.noBuy() || Limit.savingForSells()) return Limit.note();
         if (free <= 0) return "All order slots in use";
         if (Store.settings.purse < 50_000) return "All your coins are in orders";
         if (s != null && s.plan().limitedBy().startsWith("coins")) return "Not enough free coins for a good flip";
@@ -853,6 +864,7 @@ public final class Guide {
             Poller.Snapshot s = Poller.snapshot();
             if (f != null && s != null && f.cost() > Store.settings.purse * 0.99)
                 f = s.finder().orderFlip(s.market().products.get(flowId), Store.settings.purse * 0.99);
+            f = saver(f);
             if (f == null) { endFlow(); return null; }
             return buy(m, f);
         }

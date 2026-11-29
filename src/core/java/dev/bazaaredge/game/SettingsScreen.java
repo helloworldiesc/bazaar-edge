@@ -155,6 +155,8 @@ public final class SettingsScreen extends Screen {
                     Poller.replan();
                 }));
                 y += ROW;
+                addRenderableWidget(toggle(colX, y, 280, "Limit saver (smaller slow buy orders)", () -> p.limitSaver, v -> { p.limitSaver = v; Poller.replan(); }));
+                y += ROW;
                 addRenderableWidget(Button.builder(Component.literal("-"), b -> slots(-1)).bounds(colX, y, 20, 20).build());
                 slotButton = Button.builder(Component.literal(slotText()), b -> {}).bounds(colX + 22, y, 236, 20).build();
                 slotButton.active = false;

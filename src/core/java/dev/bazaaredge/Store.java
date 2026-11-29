@@ -105,6 +105,8 @@ public final class Store {
         public String flippers = "ask";
         /** The chat question about it was shown. */
         public boolean flippersAsked = false;
+        /** Limit saver: smaller buy orders for items that barely fill, so relisting them uses less of the daily limit. */
+        public boolean limitSaver = false;
         /** On the Discord leaderboard (only with your name shown). */
         public boolean leaderboard = false;
         /** The live flippers line in the panel. */
