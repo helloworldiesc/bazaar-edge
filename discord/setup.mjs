@@ -17,7 +17,7 @@ const GREEN = 0x3ce08a;
 
 const P = {
   CREATE_INVITE: 1n << 0n, KICK: 1n << 1n, BAN: 1n << 2n, ADMIN: 1n << 3n, MANAGE_CHANNELS: 1n << 4n, MANAGE_GUILD: 1n << 5n,
-  REACT: 1n << 6n, AUDIT_LOG: 1n << 7n, VIEW: 1n << 10n, SEND: 1n << 11n, MANAGE_MESSAGES: 1n << 13n, EMBED: 1n << 14n,
+  CONNECT: 1n << 20n, REACT: 1n << 6n, AUDIT_LOG: 1n << 7n, VIEW: 1n << 10n, SEND: 1n << 11n, MANAGE_MESSAGES: 1n << 13n, EMBED: 1n << 14n,
   ATTACH: 1n << 15n, HISTORY: 1n << 16n, MENTION_EVERYONE: 1n << 17n, MUTE: 1n << 22n, MOVE: 1n << 24n, MANAGE_NICKNAMES: 1n << 27n,
   MANAGE_ROLES: 1n << 28n, MANAGE_WEBHOOKS: 1n << 29n, MANAGE_EXPRESSIONS: 1n << 30n, MANAGE_EVENTS: 1n << 33n,
   MANAGE_THREADS: 1n << 34n, PUBLIC_THREADS: 1n << 35n, PRIVATE_THREADS: 1n << 36n, SEND_IN_THREADS: 1n << 38n,
@@ -46,37 +46,48 @@ const ROLES = [
 
 const TEXT = 0, VOICE = 2, CATEGORY = 4, NEWS = 5, FORUM = 15;
 
-// who: 'open' everyone talks, 'read' only Developer posts, 'wins' webhook posts and members reply in threads, 'staff' hidden
+// who: 'count' shows but nobody can join, 'open' everyone talks, 'read' only Developer posts, 'wins' webhook posts and members reply in threads, 'staff' hidden
 const LAYOUT = [
-  ['START', [
-    { name: 'welcome', type: TEXT, who: 'read', topic: 'What Bazaar Edge is and how to get it' },
-    { name: 'rules', type: TEXT, who: 'read' },
-    { name: 'announcements', type: NEWS, who: 'read', topic: 'News from the developer' },
-    { name: 'updates', type: NEWS, who: 'read', topic: 'New versions, posted automatically' },
+  ['📊 Status', [
+    { name: 'leaderboard', icon: '🏆', type: TEXT, who: 'read', topic: 'Top flippers, filled in by the mod' },
+    // a locked voice channel whose name is the number; whoever keeps the count renames it, so its name is left alone here
+    { name: 'live-flippers', icon: '🟢', type: VOICE, who: 'count', label: 'Live flippers: soon', counter: true },
   ]],
-  ['FLIPPING', [
-    { name: 'wins', type: TEXT, who: 'wins', topic: 'Wins shared from the mod. React, or reply in a thread.' },
-    { name: 'flip-chat', type: TEXT, who: 'open', topic: 'Bazaar talk: items, prices, strategies' },
-    { name: 'showcase', type: TEXT, who: 'open', topic: 'Screenshots of profits and setups', slow: 30 },
+  ['📌 Start', [
+    { name: 'welcome', icon: '👋', type: TEXT, who: 'read', topic: 'What Bazaar Edge is and how to get it' },
+    { name: 'rules', icon: '📜', type: TEXT, who: 'read' },
+    { name: 'announcements', icon: '📢', type: NEWS, who: 'read', topic: 'News from the developer' },
+    { name: 'updates', icon: '📝', type: NEWS, who: 'read', topic: 'New versions, posted automatically' },
   ]],
-  ['SUPPORT', [
-    { name: 'install-help', type: TEXT, who: 'open', topic: 'Say your launcher, modpack and Minecraft version' },
-    { name: 'bug-reports', type: FORUM, who: 'open', tags: ['new', 'confirmed', 'fixed', 'cannot reproduce'],
+  ['💸 Flipping', [
+    { name: 'wins', icon: '💰', type: TEXT, who: 'wins', topic: 'Wins shared from the mod. React, or reply in a thread.' },
+    { name: 'flip-chat', icon: '📈', type: TEXT, who: 'open', topic: 'Bazaar talk: items, prices, strategies' },
+    { name: 'showcase', icon: '📸', type: TEXT, who: 'open', topic: 'Screenshots of profits and setups', slow: 30 },
+  ]],
+  ['🧠 Support', [
+    { name: 'install-help', icon: '🔧', type: TEXT, who: 'open', topic: 'Say your launcher, modpack and Minecraft version' },
+    { name: 'bug-reports', icon: '🐛', type: FORUM, who: 'open', tags: ['new', 'confirmed', 'fixed', 'cannot reproduce'],
       topic: 'One bug per post. Please include:\n- Mod version\n- Minecraft version and modpack\n- What happened\n- What you expected\n- A screenshot if you can\n\nNever post your session token or login details.' },
-    { name: 'suggestions', type: FORUM, who: 'open', tags: ['planned', 'done', 'not planned'],
+    { name: 'suggestions', icon: '💡', type: FORUM, who: 'open', tags: ['planned', 'done', 'not planned'],
       topic: 'One idea per post. Say what it would help with.' },
-    { name: 'faq', type: TEXT, who: 'read' },
+    { name: 'faq', icon: '❓', type: TEXT, who: 'read' },
   ]],
-  ['COMMUNITY', [
-    { name: 'general', type: TEXT, who: 'open' },
-    { name: 'off-topic', type: TEXT, who: 'open' },
-    { name: 'flipping', type: VOICE, who: 'open' },
+  ['🌙 Community', [
+    { name: 'general', icon: '💬', type: TEXT, who: 'open' },
+    { name: 'off-topic', icon: '🎲', type: TEXT, who: 'open' },
+    { name: 'flipping', icon: '🎧', type: VOICE, who: 'open' },
   ]],
-  ['STAFF', [
-    { name: 'staff-chat', type: TEXT, who: 'staff' },
-    { name: 'mod-log', type: TEXT, who: 'staff', topic: 'AutoMod alerts and Discord notices' },
+  ['🔒 Staff', [
+    { name: 'staff-chat', icon: '🔒', type: TEXT, who: 'staff' },
+    { name: 'mod-log', icon: '🚨', type: TEXT, who: 'staff', topic: 'AutoMod alerts and Discord notices' },
   ]],
 ];
+
+/** How a channel's name looks: icon, bar, name. */
+const shown = (spec) => (spec.icon ? `${spec.icon}│${spec.label ?? spec.name}` : spec.name);
+
+/** The plain name under the decoration, so a channel is found however it's styled: "💰│wins" and "wins" are the same. */
+const plain = (name) => name.slice(name.lastIndexOf('│') + 1).replace(/:.*$/, '').replace(/[^\p{L}\p{N} -]/gu, '').trim().toLowerCase().replace(/ /g, '-');
 
 const MESSAGES = {
   welcome: [
@@ -242,8 +253,8 @@ async function main() {
   let channels = await call('GET', G + '/channels');
   let roles = await call('GET', G + '/roles');
 
-  const wanted = new Set(LAYOUT.flatMap(([c, list]) => [c, ...list.map((x) => x.name)]).map((n) => n.toLowerCase()));
-  const others = channels.filter((c) => !wanted.has(c.name.toLowerCase()) && !['text channels', 'voice channels', 'general'].includes(c.name.toLowerCase()));
+  const wanted = new Set(LAYOUT.flatMap(([c, list]) => [c, ...list.map((x) => x.name)]).map(plain));
+  const others = channels.filter((c) => !wanted.has(plain(c.name)) && !['text channels', 'voice channels', 'general'].includes(c.name.toLowerCase()));
   console.log(`\nServer: ${guild.name}`);
   console.log(`This adds or updates ${ROLES.length} roles and ${LAYOUT.reduce((n, [, l]) => n + l.length, 0)} channels, turns on Community, AutoMod and`);
   console.log('onboarding, and takes staff powers away from @everyone. Nothing is deleted without asking.');
@@ -280,6 +291,7 @@ async function main() {
     const ow = (id, allow, deny = '0', type = 0) => ({ id, type, allow, deny });
     if (who === 'read') return [ow(gid, bits('VIEW', 'HISTORY', 'REACT'), bits('SEND', 'PUBLIC_THREADS', 'PRIVATE_THREADS', 'SEND_IN_THREADS')),
       ...(role.Developer ? [ow(role.Developer, bits('SEND'))] : [])];
+    if (who === 'count') return [ow(gid, bits('VIEW'), bits('CONNECT'))];
     if (who === 'wins') return [ow(gid, bits('VIEW', 'HISTORY', 'REACT', 'PUBLIC_THREADS', 'SEND_IN_THREADS'), bits('SEND', 'PRIVATE_THREADS')),
       ...(role.Developer ? [ow(role.Developer, bits('SEND'))] : [])];
     // the setup bot needs to see what it makes, so it comes first
@@ -295,9 +307,9 @@ async function main() {
     const isCat = spec.type === CATEGORY;
     // text and announcement channels can turn into each other; the rest can't
     const kinds = spec.type === NEWS || spec.type === TEXT ? [TEXT, NEWS] : [spec.type];
-    let have = channels.find((c) => kinds.includes(c.type) && c.name.toLowerCase() === spec.name.toLowerCase());
+    let have = channels.find((c) => kinds.includes(c.type) && plain(c.name) === plain(spec.name));
     if (!have && spec.name === 'flipping') have = channels.find((c) => c.type === VOICE && c.name === 'General'); // the default voice channel
-    const body = { name: spec.name, permission_overwrites: overwrites(spec.who) };
+    const body = { name: shown(spec), permission_overwrites: overwrites(spec.who) };
     if (!isCat) {
       body.parent_id = parent ?? null;
       if (spec.type !== VOICE) { body.topic = spec.topic ?? null; body.rate_limit_per_user = spec.slow ?? 0; }
@@ -315,7 +327,7 @@ async function main() {
     }
     ch[spec.name] = have.id;
     const diff = {};
-    if (have.name !== spec.name) diff.name = spec.name;
+    if (have.name !== body.name && !spec.counter) diff.name = body.name;
     if (!same(key(have.permission_overwrites), key(body.permission_overwrites))) diff.permission_overwrites = body.permission_overwrites;
     if (!isCat && (have.parent_id ?? null) !== body.parent_id) diff.parent_id = body.parent_id;
     if ('topic' in body && (have.topic ?? null) !== body.topic) diff.topic = body.topic;
@@ -333,7 +345,7 @@ async function main() {
   // Community needs a rules channel and a notices channel first; announcement and forum channels need Community
   const cats = {};
   for (const [cat] of LAYOUT) await step(`category ${cat}`, async () => {
-    const note = await channel({ name: cat, type: CATEGORY, who: cat === 'STAFF' ? 'staff' : 'open' });
+    const note = await channel({ name: cat, type: CATEGORY, who: cat.endsWith('Staff') ? 'staff' : 'open' });
     cats[cat] = ch[cat];
     return note;
   });
