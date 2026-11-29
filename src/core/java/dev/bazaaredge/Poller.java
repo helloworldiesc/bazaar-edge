@@ -84,6 +84,7 @@ public final class Poller {
     }
 
     private static void plan(Market m) {
+        Store.settings.npcCoinsLeftToday = dev.bazaaredge.game.Limit.npcLeft();
         Finder f = new Finder(Store.settings, m, Store.history, items, Tracker.LEARNED);
         int free = Math.max(0, Store.settings.orderSlots - slotsUsed);
         // slots, not coins, are the limit: don't spend one of the last few on a small order. A quarter of an even share
@@ -145,12 +146,33 @@ public final class Poller {
         return s.market().products.containsKey(guess) ? guess : null;
     }
 
+    /** What an NPC pays for one of these, or 0 (NPC flips off, no NPC price, or today's NPC limit used up). */
+    public static double npcPrice(String id) {
+        Snapshot s = snapshot;
+        double npc = s == null || !Store.settings.npcFlips ? 0 : s.finder().npcPrice(id);
+        return npc > 0 && dev.bazaaredge.game.Limit.npcLeft() >= npc ? npc : 0;
+    }
+
+    /** The most one of these sells for after tax: a sell offer just under the best one, or an NPC. */
+    public static double sellNow(Market.Product p) {
+        double offer = p.topAsk() > 0 ? (p.topAsk() - 0.1) * (1 - Store.settings.tax()) : 0;
+        return Math.max(offer, npcPrice(p.id()));
+    }
+
+    /** An NPC pays more for it than the bazaar does. */
+    public static boolean npcBetter(String id) {
+        Snapshot s = snapshot;
+        Market.Product p = s == null || id == null ? null : s.market().products.get(id);
+        double npc = npcPrice(id);
+        return p != null && npc > 0 && npc >= sellNow(p) && npc > p.topBid();
+    }
+
     /** The live flip for one item, if the engine still likes it. */
     public static Flip liveFlip(String id) {
         Snapshot s = snapshot;
         if (s == null || id == null) return null;
         Market.Product p = s.market().products.get(id);
         if (p == null) return null;
-        return s.finder().orderFlip(p, Math.max(Store.settings.purse, 1));
+        return s.finder().bestFlip(p, Math.max(Store.settings.purse, 1));
     }
 }

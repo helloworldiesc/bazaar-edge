@@ -34,6 +34,7 @@ public final class Menu {
         ORDERS,        // "Your Bazaar Orders" / "Co-op Bazaar Orders"
         ORDER_OPTIONS, // "Order options" (after clicking one of your orders)
         STASH,         // /viewstash material or /viewstash item
+        SHOP,          // an NPC's shop or the Trades menu, only while you have something to sell there
         OTHER
     }
 
@@ -92,6 +93,9 @@ public final class Menu {
         if (t.startsWith("order options")) return Kind.ORDER_OPTIONS;
         if (t.contains("stash")) return Kind.STASH;
         for (SlotText s : slots) if (s.nameHas("create buy order") || s.nameHas("create sell offer")) return Kind.ITEM;
+        // every shop has a "Sell Item" slot, which shows the last thing sold (to buy back) after a sale
+        for (SlotText s : slots) if (s.nameKey().equals("sell item") || s.loreJoined().toLowerCase(Locale.ROOT).contains("click to buyback"))
+            return Guide.npcWaiting() ? Kind.SHOP : Kind.OTHER;
         if (t.startsWith("bazaar") || t.contains("➜")) return Kind.BAZAAR; // the arrow in "Bazaar ➜ Farming"
         return Kind.OTHER;
     }

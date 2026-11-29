@@ -37,13 +37,15 @@ public final class Settings {
     /** Fraction of your time the plan may fill with clicking (1.0 = clicking non-stop). */
     public double maxBusy = 0.8;
     /**
-     * Include "buy, then sell to an NPC" flips. Off by default: the API's NPC prices list many items as selling for far
-     * more than the bazaar pays, and those gaps never close, so something in game stops it. Turn on only after you've
-     * checked an item's real NPC price.
+     * Include "buy order, then sell to an NPC" flips. Off by default: they mean carrying items to a shop by the
+     * inventory-load. The listed NPC prices are real (they matched every one of 53 items sold in game); the gaps stay
+     * open because of the daily NPC limit and the carrying.
      */
     public boolean npcFlips = false;
+    /** Minutes one inventory of items takes: claiming them, opening a shop and clicking each stack. */
+    public double npcTripMinutes = 0.75;
     /** Coins you can still get from NPC sales today. Hypixel caps this per day; set it to what your game shows. */
-    public double npcCoinsLeftToday = 200_000_000;
+    public double npcCoinsLeftToday = 500_000_000;
     /** "safe", "balanced" or "aggressive": how much risk the planner takes for profit. */
     public String riskMode = "balanced";
     /** Offer risky high-reward flips as a yes/no card instead of hiding them. */

@@ -248,6 +248,8 @@ public final class Tracker {
     private static final Pattern CLAIM_COINS = Pattern.compile("\\[Bazaar\\] Claimed " + N + " coins from selling ([\\d,]+)x (.+?) at " + N + " each");
     private static final Pattern FLIPPED = Pattern.compile("\\[Bazaar\\] Order Flipped! ([\\d,]+)x (.+?) for " + N + " coins");
     private static final Pattern INSTANT = Pattern.compile("\\[Bazaar\\] (Bought|Sold) ([\\d,]+)x (.+?) for " + N + " coins");
+    /** "You sold Raw Cod x64 for 384 Coins!" (to an NPC). */
+    private static final Pattern NPC_SOLD = Pattern.compile("^You sold (.+?) x([\\d,]+) for " + N + " Coins?!");
     private static final Pattern STASHED = Pattern.compile("(?:didn't fit in your inventory and were added to your|You have [\\d,]+) (item|material)s? (?:stash|stashed)", Pattern.CASE_INSENSITIVE);
     /** "[BtrBz] Your Sell Offer for 1x Orb of Energy was UNDERCUT by 0.1 coins!" (or MATCHED). */
     private static final Pattern BTRBZ = Pattern.compile("\\[BtrBz\\] Your (Buy Order|Sell Offer) for ([0-9,]+)x (.+?) was (UNDERCUT|MATCHED)",
@@ -268,6 +270,14 @@ public final class Tracker {
             // "didn't fit ... added to your stash" is about what you just got; "You have N materials stashed away!" is a
             // reminder Hypixel repeats every minute, which only matters right after a claim
             Guide.stashed(st.group(1).toLowerCase(java.util.Locale.ROOT), !line.toLowerCase(java.util.Locale.ROOT).contains("fit"));
+            return;
+        }
+        Matcher npc = NPC_SOLD.matcher(line);
+        if (npc.find()) {
+            double coins = Text.parseNumber(npc.group(3));
+            dev.bazaaredge.game.Limit.npcSold(coins);
+            if (Store.settings.npcFlips && Poller.idForName(npc.group(1)) != null && item(npc.group(1)).held > 0)
+                sold(npc.group(1), (long) Text.parseNumber(npc.group(2)), coins, false);
             return;
         }
         // BtrBz (another bazaar mod) announces undercuts the moment they happen; use them straight away
@@ -402,7 +412,10 @@ public final class Tracker {
         }
     }
 
-    private static void sold(String name, long n, double coins) {
+    private static void sold(String name, long n, double coins) { sold(name, n, coins, true); }
+
+    /** {@code taxed}: sold on the bazaar (an NPC takes no tax). */
+    private static void sold(String name, long n, double coins, boolean taxed) {
         ItemBook b = item(name);
         long matched = Math.min(n, b.held);
         if (matched > 0) {
@@ -417,7 +430,7 @@ public final class Tracker {
             b.flips++;
             book.flips++;
             sessionFlips++;
-            double cost = unitCost * matched, tax = taxOn(revenue);
+            double cost = unitCost * matched, tax = taxed ? taxOn(revenue) : 0;
             b.spent += cost; b.revenue += revenue; b.unitsSold += matched; b.lastAt = System.currentTimeMillis();
             if (b.flips <= 1 || p > b.best) b.best = p;
             if (b.flips <= 1 || p < b.worst) b.worst = p;
@@ -433,8 +446,9 @@ public final class Tracker {
             // sold more than we saw you buy (bought before tracking, or elsewhere): coins in, but no profit to count
             double coinsU = coins * (n - matched) / n;
             book.untracked += coinsU;
-            book.taxPaid += taxOn(coinsU);
-            log("U", name, n - matched, coinsU, 0, 0, taxOn(coinsU));
+            double taxU = taxed ? taxOn(coinsU) : 0;
+            book.taxPaid += taxU;
+            log("U", name, n - matched, coinsU, 0, 0, taxU);
         }
         save();
     }

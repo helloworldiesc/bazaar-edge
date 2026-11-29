@@ -49,7 +49,9 @@ public final class Market {
         }
     }
 
-    public record ItemInfo(String id, String name, double npcSellPrice) {}
+    public record ItemInfo(String id, String name, double npcSellPrice, int stack) {
+        public ItemInfo(String id, String name, double npcSellPrice) { this(id, name, npcSellPrice, 64); }
+    }
 
     public final long fetchedAt;
     public final long lastUpdated;
@@ -114,7 +116,8 @@ public final class Market {
             String id = o.get("id").getAsString();
             String name = o.has("name") ? Text.strip(o.get("name").getAsString()) : id;
             double npc = o.has("npc_sell_price") ? o.get("npc_sell_price").getAsDouble() : 0;
-            out.put(id, new ItemInfo(id, name, npc));
+            boolean single = o.has("unstackable") && o.get("unstackable").getAsBoolean();
+            out.put(id, new ItemInfo(id, name, npc, single ? 1 : 64));
         }
         return out;
     }

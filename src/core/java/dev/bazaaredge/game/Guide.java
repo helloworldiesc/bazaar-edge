@@ -297,14 +297,22 @@ public final class Guide {
         return Poller.liveFlip(id);
     }
 
+    /** The same flip with at most this many coins in it, or null. */
+    private static Flip sized(Flip f, double coins) {
+        Poller.Snapshot s = Poller.snapshot();
+        Market.Product p = s == null ? null : s.market().products.get(f.id());
+        if (p == null) return null;
+        return f.kind() == Flip.Kind.NPC_ORDER ? s.finder().npcOrder(p, coins) : s.finder().orderFlip(p, coins);
+    }
+
     /** Limit saver: the same flip with a smaller order when bigger ones barely filled today. */
     private static Flip saver(Flip f) {
-        if (f == null || !Store.prefs.limitSaver || f.kind() != Flip.Kind.ORDER_FLIP || riskyAccepted.contains(f.id())) return f;
+        if (f == null || !Store.prefs.limitSaver || f.kind() == Flip.Kind.NPC_INSTANT || riskyAccepted.contains(f.id())) return f;
         double cap = Limit.buyCap(f.name(), f.buyPrice());
         Poller.Snapshot s = Poller.snapshot();
         Market.Product p = s == null ? null : s.market().products.get(f.id());
         if (f.cost() <= cap * 1.05 || p == null) return f;
-        Flip small = s.finder().orderFlip(p, cap);
+        Flip small = sized(f, cap);
         return small == null || small.qty() < 1 ? f : small;
     }
 
@@ -339,7 +347,45 @@ public final class Guide {
     }
 
     /** What's claimed and can be listed now: nothing once the daily sell limit is reached (it stays remembered). */
-    private static Map<String, Long> listable() { return Limit.noSell() ? Map.of() : toSell; }
+    private static Map<String, Long> listable() {
+        if (Limit.noSell()) return Map.of();
+        if (!Store.settings.npcFlips) return toSell;
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> e : toSell.entrySet())
+            if (!Poller.npcBetter(Poller.idForName(displayNames.getOrDefault(e.getKey(), e.getKey())))) out.put(e.getKey(), e.getValue());
+        return out;
+    }
+
+    /** Items in your inventory an NPC pays more for than the bazaar (NPC flips on), the most coins first. */
+    private static List<Stock.Item> npcItems() {
+        if (!Store.settings.npcFlips) return List.of();
+        List<Stock.Item> out = new ArrayList<>();
+        for (Stock.Item it : Stock.scan()) if (Poller.npcBetter(it.id()) && it.units() * Poller.npcPrice(it.id()) >= 20_000) out.add(it);
+        out.sort((a, b) -> Double.compare(b.units() * Poller.npcPrice(b.id()), a.units() * Poller.npcPrice(a.id())));
+        return out;
+    }
+
+    /** There's something to sell in a shop right now. */
+    public static boolean npcWaiting() { return !npcItems().isEmpty(); }
+
+    /** Selling to a shop what it pays more for, or null when there's nothing. */
+    private static Step npcStep(Menu m) {
+        List<Stock.Item> items = npcItems();
+        if (items.isEmpty()) return null;
+        Stock.Item it = items.get(0);
+        stepItem = it.id();
+        double npc = Poller.npcPrice(it.id());
+        List<String> d = new ArrayList<>(List.of("A shop pays " + Text.price(npc) + " each, " + Text.coins(npc * it.units()) + " in all",
+                "Selling instantly on the bazaar: " + Text.coins(it.instantValue())));
+        if (m != null && m.kind == Menu.Kind.SHOP) {
+            int slot = invSlotFor(m, it.name());
+            d.add("One click sells a stack");
+            if (slot >= 0) return new Step(slot, "Click " + it.name() + " to sell it", d, Tone.NORMAL, null, null, "/trades", List.of());
+        }
+        d.add("Open any shop, or /trades (/flip types it for you)");
+        return new Step(m != null && m.isBazaar() ? closeSlot(m) : -1, "Sell " + it.units() + "x " + it.name() + " to a shop", d, Tone.NORMAL,
+                null, null, "/trades", List.of());
+    }
 
     private static void endFlow() { flowId = null; flowName = null; flowUntil = 0; }
 
@@ -408,7 +454,7 @@ public final class Guide {
         if (focusId != null && !skipped.contains(focusId) && !Poller.orderedIds.contains(focusId)) {
             Flip live = liveFor(focusId);
             if (live != null) {
-                if (live.cost() > coins) live = s.finder().orderFlip(s.market().products.get(focusId), coins);
+                if (live.cost() > coins) live = sized(live, coins);
                 if (live != null) return saver(live);
             }
         }
@@ -424,7 +470,7 @@ public final class Guide {
         for (Flip f : picks) {
             if (skipped.contains(f.id()) || Poller.orderedIds.contains(f.id())) continue;
             // the plan may predate your last spend: never suggest more than you can pay for right now
-            if (f.cost() > coins) f = s.finder().orderFlip(s.market().products.get(f.id()), coins);
+            if (f.cost() > coins) f = sized(f, coins);
             if (f != null) return saver(f);
         }
         return null;
@@ -604,16 +650,22 @@ public final class Guide {
             return Step.of("Loading bazaar prices...", err == null ? "Takes a few seconds after starting or updating" : "Last try failed: " + err);
         }
 
+        if (m != null && m.kind == Menu.Kind.SHOP) {
+            Step n = npcStep(m);
+            if (n != null) return n;
+        }
+
         // 1. filled orders to claim
         // coins first: they need no inventory space and free an order slot, which the claimed items need to be listed
         Orders.Order claim = null;
         for (Orders.Order o : Orders.managed()) if ((o.claimable || o.full()) && o.side == Orders.Side.SELL) { claim = o; break; }
-        boolean noRoom = Limit.noSell() && (invFull || Stock.freeSlots() == 0); // items can't be claimed, nor sold to make room
+        boolean noRoom = Limit.noSell() && (invFull || Stock.freeSlots() == 0) && npcItems().isEmpty(); // items can't be claimed, nor sold to make room
         if (claim == null) for (Orders.Order o : Orders.managed())
             if ((o.claimable || o.full()) && !(noRoom && o.side == Orders.Side.BUY)) { claim = o; break; }
         // 2. claimed items to sell
         pruneToSell();
-        String sellKey = listable().isEmpty() ? null : toSell.keySet().iterator().next();
+        Map<String, Long> canList = listable();
+        String sellKey = canList.isEmpty() ? null : canList.keySet().iterator().next();
         // 3. undercut orders: relist the ones worth the coins; cancel the ones that block a slot for nothing
         Orders.Order fix = null, drop = null;
         ignoredSmall.clear();
@@ -746,6 +798,13 @@ public final class Guide {
         if (haveOrders && since >= Store.settings.checkEveryMinutes)
             return goToOrders(m, "Check your orders", "Last looked " + Text.minutes(since / 60) + " ago. Claim what filled");
         // items sitting in your inventory are coins doing nothing: sell them when idle, or first if they're worth a lot
+        // a shop trip when it's worth one, or when there's nothing better to do
+        double npcCoins = 0;
+        for (Stock.Item it : npcItems()) npcCoins += it.units() * Poller.npcPrice(it.id());
+        if (npcCoins > 0 && (pick == null || npcCoins > 5_000_000 || Stock.freeSlots() < 5)) {
+            Step n = npcStep(m);
+            if (n != null) return n;
+        }
         if (pick == null || stockValue() > 250_000) {
             Step st = stockStep(m, false);
             if (st != null) return st;
@@ -819,7 +878,7 @@ public final class Guide {
         double tax = Store.settings.tax();
         long left = Math.max(1, o.amount - Math.max(0, o.filled));
         if (o.side == Orders.Side.SELL) return left * o.price * (1 - tax);
-        return left * ((p.topAsk() - 0.1) * (1 - tax) - o.price);
+        return left * (Poller.sellNow(p) - o.price);
     }
 
     /** You clicked the other Create button: point at Go Back (or Close), and say which button was meant. */
@@ -863,7 +922,7 @@ public final class Guide {
             Flip f = liveFor(flowId);
             Poller.Snapshot s = Poller.snapshot();
             if (f != null && s != null && f.cost() > Store.settings.purse * 0.99)
-                f = s.finder().orderFlip(s.market().products.get(flowId), Store.settings.purse * 0.99);
+                f = sized(f, Store.settings.purse * 0.99);
             f = saver(f);
             if (f == null) { endFlow(); return null; }
             return buy(m, f);
@@ -873,7 +932,7 @@ public final class Guide {
 
     private static double stockValue() {
         double v = 0;
-        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK) v += Math.max(it.instantValue(), it.offerValue());
+        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && !Poller.npcBetter(it.id())) v += Math.max(it.instantValue(), it.offerValue());
         return v;
     }
 
@@ -885,7 +944,7 @@ public final class Guide {
     private static List<Stock.Item> waitingForSlot() {
         List<Stock.Item> out = new ArrayList<>();
         if (!slotsFull() || Limit.noSell()) return out;
-        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && it.offerGain() >= Stock.OFFER_GAIN) out.add(it);
+        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && it.offerGain() >= Stock.OFFER_GAIN && !Poller.npcBetter(it.id())) out.add(it);
         return out;
     }
 
@@ -900,11 +959,12 @@ public final class Guide {
     }
 
     private static Step stockStep(Menu m, boolean needRoom) {
+        if (needRoom) { Step n = npcStep(m); if (n != null) return n; }
         if (Limit.noSell()) return needRoom ? new Step(-1, "Inventory full", List.of("Daily sell limit reached: nothing can be sold for " + Limit.resetIn()),
                 Tone.WARN, null, null, ordersCommand(), List.of()) : null;
         List<Stock.Item> items = Stock.scan();
         for (Stock.Item it : items) {
-            if (it.action() == Stock.Action.JUNK) continue;
+            if (it.action() == Stock.Action.JUNK || Poller.npcBetter(it.id())) continue;
             // worth far more as an offer and no slot to list it: never dump it instantly, wait for a slot
             if (slotsFull() && it.offerGain() >= Stock.OFFER_GAIN) continue;
             if (!needRoom && Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
@@ -934,7 +994,7 @@ public final class Guide {
     private static Stock.Item instantHere(Menu m) {
         if (Limit.noSell() || m == null || m.kind != Menu.Kind.ITEM || m.title == null) return null;
         for (Stock.Item it : Stock.scan()) {
-            if (it.action() == Stock.Action.JUNK || it.offerGain() >= Stock.OFFER_GAIN) continue;
+            if (it.action() == Stock.Action.JUNK || it.offerGain() >= Stock.OFFER_GAIN || Poller.npcBetter(it.id())) continue;
             if (Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
             if (onItemPage(m, it.name())) return it;
         }
@@ -991,7 +1051,8 @@ public final class Guide {
             flowUntil = System.currentTimeMillis() + 45_000;
         }
         String head = "Buy " + f.qty() + "x " + f.name();
-        String nums = Text.price(f.buyPrice()) + " each, " + Text.coins(f.cost()) + " total, +" + Text.coins(f.profit());
+        String nums = Text.price(f.buyPrice()) + " each, " + Text.coins(f.cost()) + " total, +" + Text.coins(f.profit())
+                + (f.kind() == Flip.Kind.NPC_ORDER ? " at a shop (" + Text.price(f.sellPrice()) + " each)" : "");
         String prefill = bz(f.name());
         if (m == null || !m.isBazaar())
             return new Step(-1, head, List.of(nums, "Type /flip"),
@@ -1258,7 +1319,7 @@ public final class Guide {
             if (slotsFull() && !listable().isEmpty() && free != null && free.slotIndex >= 0) {
                 intendedOrder = free;
                 stepItem = free.id;
-                String nm = displayNames.getOrDefault(toSell.keySet().iterator().next(), "");
+                String nm = displayNames.getOrDefault(listable().keySet().iterator().next(), "");
                 return new Step(free.slotIndex, "Cancel " + free.name, List.of("Undercut anyway: frees a slot to list " + nm,
                         "Inventory full: the rest of " + claim.name + " can't be claimed yet"), Tone.WARN, null, null, ordersCommand(), marks);
             }
@@ -1366,7 +1427,7 @@ public final class Guide {
         if (o != null && o.side == Orders.Side.BUY && (o.full() || o.claimable)) {
             Menu.SlotText flip = m.find("flip");
             String price = betterPrice(o);
-            if (flip != null && !Limit.noSell()) return new Step(flip.index(), "Flip Order" + (price == null ? "" : ": " + price),
+            if (flip != null && !Limit.noSell() && !Poller.npcBetter(o.id)) return new Step(flip.index(), "Flip Order" + (price == null ? "" : ": " + price),
                     List.of("Turns it into a sell offer"), Tone.NORMAL, price, "sell price per unit",
                     bz(o.name), List.of());
         }

@@ -32,7 +32,18 @@ public final class Limit {
     /** A buy order's record today: how often it was placed, the most one of them filled, what this one filled so far. */
     private static final class Record { int placed; double best, now; }
 
-    private static final class Saved { long day; double used; boolean sell, buy; Map<String, Record> buys = new HashMap<>(); }
+    /** Hypixel's cap on what NPCs pay you in a day. */
+    private static final double NPC_DAILY = 500e6;
+
+    /** You sold something to an NPC. */
+    public static synchronized void npcSold(double coins) {
+        today().npc += coins;
+        Store.write("limit.json", saved);
+    }
+
+    public static double npcLeft() { return Math.max(0, NPC_DAILY - today().npc); }
+
+    private static final class Saved { long day; double used, npc; boolean sell, buy; Map<String, Record> buys = new HashMap<>(); }
 
     private static Saved saved;
 

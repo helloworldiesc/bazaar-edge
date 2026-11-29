@@ -84,7 +84,7 @@ public final class Profit {
             Market.Product p = o.id == null ? null : s.market().products.get(o.id);
             if (o.side == Orders.Side.BUY) {
                 if (p == null || p.topAsk() <= 0 || Double.isNaN(o.price)) { partial = true; continue; }
-                double sellNow = (p.topAsk() - 0.1) * (1 - tax);
+                double sellNow = Poller.sellNow(p);
                 total += o.amount * (sellNow - o.price);
                 parts.add(new double[]{o.amount * (sellNow - o.price)});
                 partNames.add(o.name);
@@ -106,7 +106,7 @@ public final class Profit {
             long units = e.getValue() - inSellOffers.getOrDefault(e.getKey(), 0L);
             if (units <= 0) continue;
             if (p == null || p.topAsk() <= 0 || b == null || b.held <= 0) { partial = true; continue; }
-            total += units * ((p.topAsk() - 0.1) * (1 - tax) - b.heldCost / b.held);
+            total += units * (Poller.sellNow(p) - b.heldCost / b.held);
         }
         pending = total;
         pendingPartial = partial;

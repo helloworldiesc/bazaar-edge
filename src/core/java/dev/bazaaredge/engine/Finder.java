@@ -51,6 +51,18 @@ public final class Finder {
         this.learned = learned == null ? Learned.NONE : learned;
     }
 
+    /** What an NPC pays for one, or 0 when NPC flips are off or it has no NPC price. */
+    public double npcPrice(String id) {
+        Market.ItemInfo i = !s.npcFlips || items == null || id == null ? null : items.get(id);
+        return i == null ? 0 : i.npcSellPrice();
+    }
+
+    /** The better of selling it on the bazaar and selling it to an NPC (when those are on), or null. */
+    public Flip bestFlip(Market.Product p, double capital) {
+        Flip a = orderFlip(p, capital), b = s.npcFlips ? npcOrder(p, capital) : null;
+        return a == null ? b : b == null || a.profitPerHour() >= b.profitPerHour() ? a : b;
+    }
+
     public String name(String id) {
         Market.ItemInfo i = items == null ? null : items.get(id);
         if (i != null) return i.name();
@@ -189,6 +201,8 @@ public final class Finder {
                 busy, perHour, risk, why, warn);
     }
 
+    private static final int MAX_LOADS = 4;
+
     public Flip npcOrder(Market.Product p, double capital) {
         Market.ItemInfo info = items == null ? null : items.get(p.id());
         if (info == null || info.npcSellPrice() <= 0) return null;
@@ -205,14 +219,18 @@ public final class Finder {
         double inFlow = p.instaSellsWeek() / HOURS_PER_WEEK * shareOnTop(uBid) / learned.buyFactor(p.id());
         if (inFlow <= 0) return null;
         double npcCap = s.npcCoinsLeftToday / info.npcSellPrice();
-        long qty = (long) Math.floor(Math.min(Math.min(inFlow * s.targetFillMinutes / 60.0, npcCap),
-                Math.min(s.maxUnitsPerOrder, capital / buy)));
+        // carrying it is the real cost: one inventory (27 slots) at a time
+        long load = 27L * Math.max(1, info.stack());
+        long qty = (long) Math.floor(Math.min(Math.min(inFlow * s.effFillMinutes() / 60.0, npcCap),
+                Math.min(Math.min(s.maxUnitsPerOrder, load * MAX_LOADS), capital / buy)));
         if (qty < 1) return null;
+        long loads = (qty + load - 1) / load;
         double buyH = qty / inFlow;
-        double busy = s.clickMinutesPerFlip + s.relistMinutes * uBid * buyH * 0.5;
+        double busy = s.clickMinutesPerFlip + s.npcTripMinutes * loads + s.relistMinutes * uBid * buyH * 0.5;
         double profit = qty * perUnit;
         double perHour = profit / (buyH + busy / 60.0);
-        if (perHour < s.minProfitPerHour) return null;
+        if (perHour < s.minProfitPerHour || profit < s.minProfitPerHour) return null;
+        why.add(loads == 1 ? "One inventory to carry" : loads + " inventories to carry");
         why.add("NPC pays " + Text.price(info.npcSellPrice()) + ", buy order at " + Text.price(buy));
         why.add(String.format("Outbid ~%.0f/h", uBid));
         warn.add("Counts toward your daily NPC sell limit");

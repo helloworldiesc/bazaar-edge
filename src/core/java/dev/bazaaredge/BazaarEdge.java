@@ -332,7 +332,7 @@ public class BazaarEdge implements Hooks {
             }
             case "npc":
                 Store.settings.npcFlips = rest.equalsIgnoreCase("on");
-                return saved(src, Store.settings.npcFlips ? "NPC flips on. Check an item's real NPC price in game before trusting these." : "NPC flips off.");
+                return saved(src, Store.settings.npcFlips ? "NPC flips on: items are sold to a shop or /trades when it pays more than the bazaar." : "NPC flips off.");
             case "skip": {
                 String id = Poller.idForName(rest);
                 if (id == null) return err(src, "Don't know that item. Use its name as the bazaar shows it.");

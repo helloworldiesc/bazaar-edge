@@ -41,6 +41,18 @@ public class EngineCheck {
         if (d != null) System.out.printf("ENCHANTED_DIAMOND: top buy order %s, top sell offer %s, %s insta-sold/week%n",
                 Text.price(d.topBid()), Text.price(d.topAsk()), Text.coins(d.instaSellsWeek()));
 
+        for (double pp : new double[]{50e6, 150e6, 350e6, 1e9}) for (boolean npc : new boolean[]{false, true}) {
+            Settings s = new Settings();
+            s.purse = pp;
+            s.npcFlips = npc;
+            Finder f = new Finder(s, m, history, items, null);
+            Planner.Plan plan = Planner.plan(f, s, 14, s.purse, new HashSet<>());
+            System.out.printf("%n=== NPC flips %s: %s/h expected with %s and 14 slots, %d of %d picks go to a shop%n", npc ? "on" : "off",
+                    Text.coins(plan.profitPerHour()), Text.coins(pp), plan.picks().stream().filter(x -> x.kind() == Flip.Kind.NPC_ORDER).count(), plan.picks().size());
+            if (npc && pp == 350e6) for (Flip x : f.all(s.purse)) if (x.kind() == Flip.Kind.NPC_ORDER && x.profitPerHour() > 1.2e6)
+                System.out.printf("  %-28s x%-6d buy %-10s shop %-10s profit %-8s %s/h, busy %.1f min%n", x.name(), x.qty(), Text.price(x.buyPrice()), Text.price(x.sellPrice()),
+                        Text.coins(x.profit()), Text.coins(x.profitPerHour()), x.busyMinutes());
+        }
         for (double purse : new double[]{10e6, 100e6, 1e9}) {
             Settings s = new Settings();
             s.purse = purse;

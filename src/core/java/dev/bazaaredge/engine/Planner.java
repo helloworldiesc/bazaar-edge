@@ -36,30 +36,15 @@ public final class Planner {
         }
         quick.sort(Comparator.comparingDouble(Flip::profit).reversed());
 
-        Set<String> used = new HashSet<>();
-        double coins = purse, busy = 0, perHour = 0;
-        String limit = "good flips (nothing else is worth it)";
-        while (true) {
-            if (picks.size() >= slotsFree) { limit = "order slots"; break; }
-            if (coins < purse * 0.01) { limit = "coins"; break; }
-            if (busy >= s.maxBusy - 0.02) { limit = "your clicking time"; break; }
-            Flip best = null;
-            double bestScore = 0;
-            for (Flip f : slotted) {
-                if (used.contains(f.id())) continue;
-                Flip sized = f.cost() > coins ? resize(finder, f, coins) : f;
-                if (sized == null || busy + sized.busyShare() > s.maxBusy) continue;
-                double use = sized.cost() / purse + 1.0 / slotsFree + sized.busyShare() / s.maxBusy;
-                double score = sized.profitPerHour() / use;
-                if (score > bestScore) { bestScore = score; best = sized; }
-            }
-            if (best == null) break;
-            picks.add(best);
-            used.add(best.id());
-            coins -= best.cost();
-            busy += best.busyShare();
-            perHour += best.profitPerHour();
+        // NPC flips only take the slots, coins and time bazaar flips leave over, or mix freely if that earns more
+        Filled best = fill(finder, s, slotted, slotsFree, purse, false);
+        if (slotted.stream().anyMatch(f -> f.kind() == Flip.Kind.NPC_ORDER)) {
+            Filled mixed = fill(finder, s, slotted, slotsFree, purse, true);
+            if (mixed.perHour > best.perHour) best = mixed;
         }
+        picks.addAll(best.picks);
+        double coins = best.coins, busy = best.busy, perHour = best.perHour;
+        String limit = best.limit;
         picks.sort(Comparator.comparingDouble(Flip::profitPerHour).reversed()); // place the best earner first
         // a risky flip worth asking about: clearly better than the best safe pick, affordable, not already ordered
         double bar = Math.max(1_000_000, picks.isEmpty() ? 0 : picks.get(0).profitPerHour() * 1.5);
@@ -69,6 +54,46 @@ public final class Planner {
             if (offer == null || r.profitPerHour() > offer.profitPerHour()) offer = r;
         }
         return new Plan(picks, quick.subList(0, Math.min(5, quick.size())), perHour, purse - coins, busy, limit, offer);
+    }
+
+    private static final class Filled {
+        final List<Flip> picks = new ArrayList<>();
+        double coins, busy, perHour;
+        String limit = "good flips (nothing else is worth it)";
+    }
+
+    /** Fills the slots greedily by what each flip earns for the coins, slot and time it uses. */
+    private static Filled fill(Finder finder, Settings s, List<Flip> slotted, int slotsFree, double purse, boolean mixNpc) {
+        Filled out = new Filled();
+        out.coins = purse;
+        Set<String> used = new HashSet<>();
+        boolean npc = mixNpc;
+        while (true) {
+            if (out.picks.size() >= slotsFree) { out.limit = "order slots"; break; }
+            if (out.coins < purse * 0.01) { out.limit = "coins"; break; }
+            if (out.busy >= s.maxBusy - 0.02) { out.limit = "your clicking time"; break; }
+            Flip best = null;
+            double bestScore = 0;
+            for (Flip f : slotted) {
+                if (used.contains(f.id()) || (!npc && f.kind() == Flip.Kind.NPC_ORDER)) continue;
+                Flip sized = f.cost() > out.coins ? resize(finder, f, out.coins) : f;
+                if (sized == null || out.busy + sized.busyShare() > s.maxBusy) continue;
+                double use = sized.cost() / purse + 1.0 / slotsFree + sized.busyShare() / s.maxBusy;
+                double score = sized.profitPerHour() / use;
+                if (score > bestScore) { bestScore = score; best = sized; }
+            }
+            if (best == null) {
+                if (npc) break;
+                npc = true; // no bazaar flip fits any more: now the NPC ones
+                continue;
+            }
+            out.picks.add(best);
+            used.add(best.id());
+            out.coins -= best.cost();
+            out.busy += best.busyShare();
+            out.perHour += best.profitPerHour();
+        }
+        return out;
     }
 
     private static Flip resize(Finder finder, Flip f, double coins) {
