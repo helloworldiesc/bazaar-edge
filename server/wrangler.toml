@@ -1,7 +1,8 @@
-name = "bazaar-edge"
+name = "statshandler"
 main = "src/index.js"
 compatibility_date = "2026-06-01"
 workers_dev = true
+preview_urls = false
 
 # no request logs: nothing about players is kept
 [observability]

@@ -22,7 +22,7 @@ public final class Flippers {
     private Flippers() {}
 
     /** The live flippers server (server/ in the repo). Empty: the whole feature stays hidden. */
-    private static final String URL = "";
+    private static final String URL = "https://statshandler.stat-handler.workers.dev/live";
 
     private static final long EVERY_MS = 15_000, MAX_WAIT_MS = 120_000;
 
@@ -63,7 +63,7 @@ public final class Flippers {
 
     /** Every tick. */
     public static void tick() {
-        if (!on()) return;
+        if (!on()) { if (Session.active()) askOnce(); return; }
         long now = System.currentTimeMillis();
         boolean flipping = Session.active();
         if (!flipping && listed) leave();
@@ -104,7 +104,7 @@ public final class Flippers {
         if (available()) Live.leave(URL, old);
     }
 
-    /** Once, when a session starts: asks in chat. Until you answer, nothing is sent. */
+    /** Once, in your first session with this: asks in chat. Until you answer, nothing is sent. */
     public static void askOnce() {
         Minecraft mc = Minecraft.getInstance();
         if (!available() || mc.player == null || Store.prefs.flippersAsked || !mode().equals("ask")) return;

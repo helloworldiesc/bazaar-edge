@@ -21,7 +21,6 @@ public final class Session {
         Tracker.resetSession();
         Profit.resetSession();
         Fx.info("Flipping session started");
-        Flippers.askOnce();
     }
 
     public static void stop() {
