@@ -1,6 +1,6 @@
 // Fill these in and the buttons appear. Empty: they stay hidden.
 const DISCORD = 'https://discord.gg/UkGnsw7CV3';
-const KOFI = '';
+const KOFI = 'https://ko-fi.com/streliza';
 const SERVER = 'https://statshandler.stat-handler.workers.dev';
 
 const $ = (id) => document.getElementById(id);
