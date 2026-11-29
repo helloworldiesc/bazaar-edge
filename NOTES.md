@@ -8,3 +8,5 @@ from the last one; changing an old entry posts nothing.
 - Share a win on the Discord: Stats, "Share session", or point at a sale in History.
 - Join the weekly leaderboard: Stats, Live tab.
 - Claimed coins come first, and a full inventory no longer gets you stuck.
+- Hypixel's daily bazaar limit (about 15b, relists count again): the panel shows it, and the guide stops when it's reached.
+- Limit saver: smaller buy orders for items that barely fill. Off by default, in settings, Strategy tab.
