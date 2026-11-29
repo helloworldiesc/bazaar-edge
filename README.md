@@ -55,6 +55,12 @@ token and private key are never sent to it. It looks your current name up at pla
 from mc-heads.net. It keeps your leaderboard totals until you leave, and when you last shared a win for a day or two.
 Profit is what the mod reports, so it can't be proven.
 
+## Supporting
+
+Every feature is free. Tips on Ko-fi get you a star on the leaderboard and shared wins, the Supporter role, and your name
+on the website if the tip is public. Write `MC: YourName` in the message. From Ko-fi the server keeps only that name and
+whether the tip was public: no email, real name or amount. Ask in the Discord to have it removed.
+
 ## Developing
 
 - `gradlew build` builds the mod into `build/libs`.

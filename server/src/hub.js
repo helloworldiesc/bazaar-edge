@@ -2,10 +2,11 @@
 //   /live       who is flipping now (board.js, in memory only)
 //   /challenge, /login   proving your Minecraft account (identity.js)
 //   /flex       posts a win to Discord, when you press the button
-//   /forget     deletes everything kept about you
+//   /forget     deletes your leaderboard totals
+//   /kofi       Ko-fi says someone tipped; /supporters lists who asked to be shown on the website
 // tick() runs every few minutes: the leaderboard message, the live counter, and new version posts.
 //
-// Kept on disk: the leaderboard totals of players who joined it, when somebody last posted a win (for a day), and which
+// Kept on disk: the Minecraft names supporters wrote in their tip (nothing else from Ko-fi), the leaderboard totals of players who joined it, when somebody last posted a win (for a day), and which
 // Discord message is the leaderboard.
 
 import { Board } from './board.js';
@@ -56,8 +57,10 @@ export class Hub {
   async handle(ip, path, body) {
     const now = this.now();
     if (path === '/live') return this.live(ip, body, now);
+    if (path === '/kofi') return this.kofi(body);
     this.board.prune(now);
     if (!this.board.allow(ip, now)) return [429, { error: 'Too many requests. Wait a few seconds.' }];
+    if (path === '/supporters') return [200, { supporters: await this.supporters() }];
     if (body === null) return [405, { error: 'POST only' }];
     switch (path) {
       case '/challenge': return this.challenge(now);
@@ -102,7 +105,7 @@ export class Hub {
   async forget(body, now) {
     const player = await (await this.passes()).read(String(body.pass), now);
     if (!player) return [401, { error: 'Sign in again.' }];
-    const gone = [`a:${player.uuid}`, `f:${player.uuid}`];
+    const gone = [`a:${player.uuid}`, `f:${player.uuid}`]; // a supporter's star stays
     for (const key of (await this.storage.list({ prefix: 'w:' })).keys()) if (key.endsWith(':' + player.uuid)) gone.push(key);
     for (const key of gone) await this.storage.delete(key);
     for (const [k, s] of this.sessions) if (s.uuid === player.uuid) this.sessions.delete(k);
@@ -151,7 +154,7 @@ export class Hub {
     if (!this.env.WINS_WEBHOOK) return [503, { error: 'The Discord isn\'t connected yet.' }];
     const player = await (await this.passes()).read(String(body.pass), now);
     if (!player) return [401, { error: 'Sign in again.' }];
-    const embed = flexEmbed(player, body);
+    const embed = flexEmbed(player, body, await this.isSupporter(player.name));
     if (!embed) return [400, { error: 'That win can\'t be posted.' }];
     const key = 'f:' + player.uuid, day = Math.floor(now / DAY);
     let used = await this.storage.get(key);
@@ -167,6 +170,26 @@ export class Hub {
     }
     return [200, { ok: true }];
   }
+
+  // ---------------------------------------------------------------- supporters
+
+  /** A Ko-fi tip. Only a Minecraft name written as "MC: Name" in the message is kept, and whether the tip was public. */
+  async kofi(tip) {
+    const token = this.env.KOFI_TOKEN;
+    if (!token || !tip || tip.verification_token !== token) return [401, { error: 'no' }];
+    if (tip.type !== 'Donation' && tip.type !== 'Subscription') return [200, { ok: true }];
+    const name = supporterName(tip.message);
+    if (!name) return [200, { ok: true }];
+    const key = 's:' + name.toLowerCase(), was = await this.storage.get(key);
+    await this.storage.put(key, { name, shown: tip.is_public === true || was?.shown === true });
+    return [200, { ok: true }];
+  }
+
+  async supporters() {
+    return [...(await this.storage.list({ prefix: 's:' })).values()].filter((x) => x.shown).map((x) => x.name);
+  }
+
+  async isSupporter(name) { return !!(await this.storage.get('s:' + name.toLowerCase())); }
 
   async send(hook, message, method = 'POST', path = '') {
     try {
@@ -199,8 +222,10 @@ export class Hub {
   async leaderboard(now) {
     const hook = this.env.LEADERBOARD_WEBHOOK;
     if (!hook) return;
+    const stars = new Set([...(await this.storage.list({ prefix: 's:' })).keys()].map((k) => k.slice(2)));
+    const star = (name) => (stars.has(name.toLowerCase()) ? ' ★' : '');
     const top = async (prefix) => [...(await this.storage.list({ prefix })).values()].sort((a, b) => b.profit - a.profit).slice(0, 10)
-      .map((t, i) => `**${i + 1}.** ${plain(t.name)}  ${coins(t.profit)}  (${t.flips} flip${t.flips === 1 ? '' : 's'})`).join('\n') || 'Nobody yet';
+      .map((t, i) => `**${i + 1}.** ${plain(t.name)}${star(t.name)}  ${coins(t.profit)}  (${t.flips} flip${t.flips === 1 ? '' : 's'})`).join('\n') || 'Nobody yet';
     const embed = { title: 'Leaderboard', color: AMBER,
       fields: [{ name: 'This week', value: await top(`w:${week(now)}:`) }, { name: 'All time', value: await top('a:') }],
       footer: { text: 'Join in the mod: settings, Orders tab. Weeks start on Monday, UTC. Profit is what the mod reports.' } };
@@ -243,9 +268,15 @@ export function newestNote(md) {
   return text ? { title: m[1].trim().slice(0, 200), text: text.slice(0, 3500) } : null;
 }
 
+/** The name in "MC: Name" anywhere in a tip's message, or null. */
+export function supporterName(message) {
+  const m = typeof message === 'string' ? message.match(/\bMC\s*[:=]\s*@?([A-Za-z0-9_]{2,16})(?![A-Za-z0-9_])/i) : null;
+  return m ? m[1] : null;
+}
+
 /** What a win looks like on Discord, or null when it doesn't make sense. */
-export function flexEmbed(player, b) {
-  const author = { name: player.name, icon_url: `https://mc-heads.net/avatar/${player.uuid}/64` };
+export function flexEmbed(player, b, supporter = false) {
+  const author = { name: player.name + (supporter ? '  ★ Supporter' : ''), icon_url: `https://mc-heads.net/avatar/${player.uuid}/64` };
   const footer = { text: 'Shared from Bazaar Edge. Account checked, profit as reported by the mod.' };
   if (!fin(b.profit) || b.profit < 1 || b.profit > 1e11) return null;
   if (b.kind === 'sale') {

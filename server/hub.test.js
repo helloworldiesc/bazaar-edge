@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
-import { Hub, coins, week, newestNote } from './src/hub.js';
+import { Hub, coins, week, newestNote, supporterName } from './src/hub.js';
 import { CHALLENGE_PREFIX } from './src/identity.js';
 
 const UUID = '069a79f444e94726a5befca90e38aaf5', NAME = 'Some_Player';
@@ -201,4 +201,32 @@ test('old weeks are cleared, small things', async () => {
   assert.equal(week(mon), week(mon - 1) + 1);
   assert.equal(newestNote('nothing here'), null);
   assert.equal(newestNote('## Only\ntext').text, 'text');
+});
+
+test('tips: only with the right token, only the name is kept, the star follows the account', async () => {
+  const x = make({ KOFI_TOKEN: 'kt' }), p = await pass(x);
+  const tip = (over = {}) => ({ verification_token: 'kt', type: 'Donation', is_public: true, from_name: 'Real Person', message: `love it! MC: ${NAME}`, email: 'someone@example.com', amount: '3.00', ...over });
+  for (const bad of [null, {}, tip({ verification_token: 'x' }), tip({ verification_token: undefined })]) assert.equal((await x.hub.handle('ip', '/kofi', bad))[0], 401);
+  assert.equal((await make().hub.handle('ip', '/kofi', tip({ verification_token: undefined })))[0], 401); // no token set
+  assert.equal((await x.hub.handle('ip', '/kofi', tip({ message: 'thanks' })))[0], 200);
+  assert.equal((await x.hub.handle('ip', '/kofi', tip({ type: 'Shop Order' })))[0], 200);
+  assert.equal((await x.hub.handle('ip', '/kofi', tip({ message: null })))[0], 200);
+  assert.deepEqual((await x.hub.handle('ip', '/supporters', null))[1], { supporters: [] });
+  assert.equal((await x.hub.handle('ip', '/kofi', tip({ is_public: false })))[0], 200);
+  assert.deepEqual((await x.hub.handle('ip', '/supporters', null))[1], { supporters: [] }); // private: star, but not on the website
+  await x.hub.handle('ip', '/flex', { pass: p, kind: 'sale', item: 'Wheat', qty: 1, profit: 5 });
+  assert.equal(x.seen.at(-1).body.embeds[0].author.name, NAME + '  ★ Supporter');
+  await x.hub.handle('ip', '/kofi', tip());
+  assert.deepEqual((await x.hub.handle('ip', '/supporters', null))[1], { supporters: [NAME] });
+  assert.ok(!JSON.stringify([...x.storage.m]).match(/example\.com|Real Person|3\.00|love/));
+  await x.hub.handle('ip', '/live', rep(p, { profit: 1e6, flips: 1 }));
+  await x.hub.tick();
+  assert.match(x.seen.find((q) => q.url.includes('/w/2/tok')).body.embeds[0].fields[0].value, /Some\\_Player ★ {2}\+1\.00m/);
+  await x.hub.handle('ip', '/forget', { pass: p });
+  assert.equal(await x.hub.isSupporter(NAME), true); // leaving the leaderboard keeps the star
+});
+
+test('names in tip messages', () => {
+  for (const [m, want] of [['MC: Steve_1', 'Steve_1'], ['hi mc:steve thanks', 'steve'], ['MC = @Alex', 'Alex'], ['MC: ' + 'a'.repeat(17), null], ['EMC: x1', null], ['MC: <b>', null], ['', null], [undefined, null]])
+    assert.equal(supporterName(m), want, String(m));
 });

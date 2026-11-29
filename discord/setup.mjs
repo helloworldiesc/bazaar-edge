@@ -9,7 +9,7 @@ import { call, ask, yes, signIn, plain } from './common.mjs';
 
 const REPO = 'https://github.com/helloworldiesc/bazaar-edge';
 const DOWNLOAD = REPO + '/raw/live/bazaar-edge.jar';
-const WEBSITE = ''; // filled in once the website exists, then run this again
+const WEBSITE = 'https://helloworldiesc.github.io/bazaar-edge/';
 const GREEN = 0x3ce08a;
 
 // ------------------------------------------------------------------ permissions
@@ -38,6 +38,7 @@ const ROLES = [
     'MANAGE_WEBHOOKS', 'MANAGE_THREADS', 'TIMEOUT') },
   { name: 'Moderator', color: 0x5b93f0, hoist: true, permissions: bits('KICK', 'BAN', 'AUDIT_LOG', 'MANAGE_MESSAGES', 'MENTION_EVERYONE',
     'MANAGE_NICKNAMES', 'MANAGE_THREADS', 'TIMEOUT') },
+  { name: 'Supporter', color: 0xf0b64a, hoist: true, permissions: '0' },
   { name: 'Tester', color: 0xb07cf0, hoist: true, permissions: '0' },
   { name: 'Update Pings', color: 0, hoist: false, permissions: '0' },
   { name: 'Wins Pings', color: 0, hoist: false, permissions: '0' },

@@ -12,7 +12,8 @@ enabled = false
 [triggers]
 crons = ["*/6 * * * *"]
 
-# secrets, set with discord/connect.mjs: WINS_WEBHOOK, UPDATES_WEBHOOK, LEADERBOARD_WEBHOOK, BOT_TOKEN, COUNTER_CHANNEL_ID
+# secrets, set with discord/connect.mjs: WINS_WEBHOOK, UPDATES_WEBHOOK, LEADERBOARD_WEBHOOK, BOT_TOKEN, COUNTER_CHANNEL_ID.
+# KOFI_TOKEN: the verification token from Ko-fi, More, API, Webhooks, Advanced
 [vars]
 NOTES_URL = "https://raw.githubusercontent.com/helloworldiesc/bazaar-edge/live/notes.md"
 
