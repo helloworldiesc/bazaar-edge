@@ -1,0 +1,5 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "bazaaredge:montserrat.ttf", "shift": [0.0, 1], "size": 9, "oversample": 7.0 }
+  ]
+}

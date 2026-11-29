@@ -1,0 +1,40 @@
+package dev.bazaaredge;
+
+import dev.bazaaredge.game.Fx;
+import dev.bazaaredge.game.Guide;
+import dev.bazaaredge.game.Orders;
+import dev.bazaaredge.game.Profit;
+import dev.bazaaredge.game.Session;
+
+import java.util.Map;
+
+/**
+ * What one core hands to the next on a live update, as plain strings (the two cores have different classes, so only
+ * plain data can cross). Settings, profit history and price history are on disk already; this is the in-memory rest.
+ */
+final class Carry {
+    private Carry() {}
+
+    static void save(Map<String, String> out) {
+        out.put("session.active", String.valueOf(Session.active()));
+        Tracker.exportSession(out);
+        Guide.export(out);
+        Orders.export(out);
+        Profit.export(out);
+        out.put("fx.streak", String.valueOf(Fx.streak()));
+    }
+
+    static void restore(Map<String, String> in) {
+        if (in == null || in.isEmpty()) return;
+        try {
+            Tracker.importSession(in);
+            Guide.restore(in);
+            Orders.restore(in);
+            Profit.restore(in);
+            Fx.setStreak(Integer.parseInt(in.getOrDefault("fx.streak", "0")));
+            Session.restore(Boolean.parseBoolean(in.getOrDefault("session.active", "false")));
+        } catch (Exception e) {
+            BazaarEdge.LOG.warn("Couldn't take over the previous state fully", e);
+        }
+    }
+}

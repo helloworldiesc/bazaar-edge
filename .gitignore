@@ -1,0 +1,20 @@
+# Gradle and build output
+.gradle/
+build/
+out/
+bin/
+
+# dev game folder (gradlew runClient)
+run/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS junk
+Thumbs.db
+.DS_Store

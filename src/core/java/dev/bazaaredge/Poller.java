@@ -1,0 +1,156 @@
+package dev.bazaaredge;
+
+import dev.bazaaredge.engine.Finder;
+import dev.bazaaredge.engine.Flip;
+import dev.bazaaredge.engine.Market;
+import dev.bazaaredge.engine.Planner;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Fetches bazaar data on a background thread, keeps the history, and works out the plan. The game thread only ever
+ * reads the finished {@link Snapshot}, so nothing here can stutter the game.
+ */
+public final class Poller {
+
+    public record Snapshot(Market market, Finder finder, Planner.Plan plan, long madeAt) {}
+
+    private static final ScheduledExecutorService EXEC = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "BazaarEdge poller");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static volatile Snapshot snapshot;
+    private static volatile Map<String, Market.ItemInfo> items = Map.of();
+    private static volatile Map<String, String> idByName = Map.of();
+    private static volatile String lastError;
+    private static long itemsFetchedAt;
+    private static long lastHistorySave = System.currentTimeMillis();
+
+    // what the game thread knows about you, read by the planner
+    public static volatile int slotsUsed = 0;
+    public static volatile Set<String> orderedIds = Set.of();
+
+    public static Snapshot snapshot() { return snapshot; }
+    public static String lastError() { return lastError; }
+
+    public static void start() {
+        EXEC.scheduleWithFixedDelay(Poller::poll, 0, Math.max(10, Store.prefs.refreshSeconds), TimeUnit.SECONDS);
+    }
+
+    /** Re-plan right away with the newest data (after your purse or orders change). */
+    public static void replan() {
+        EXEC.execute(() -> {
+            Snapshot s = snapshot;
+            if (s != null) plan(s.market());
+        });
+    }
+
+    public static void shutdown() {
+        EXEC.shutdownNow();
+        Store.saveHistory();
+    }
+
+    private static void poll() {
+        try {
+            long now = System.currentTimeMillis();
+            if (now - itemsFetchedAt > 6 * 3600_000L) {
+                Map<String, Market.ItemInfo> it = Market.fetchItems();
+                Map<String, String> byName = new HashMap<>();
+                for (Market.ItemInfo i : it.values()) byName.putIfAbsent(nameKey(i.name()), i.id());
+                items = it;
+                idByName = byName;
+                itemsFetchedAt = now;
+            }
+            Market m = Market.fetch();
+            Store.history.add(m);
+            plan(m);
+            lastError = null;
+            if (now - lastHistorySave > 10 * 60_000L) {
+                Store.saveHistory();
+                lastHistorySave = now;
+            }
+        } catch (Throwable t) {
+            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            BazaarEdge.LOG.warn("Bazaar refresh failed: {}", lastError);
+        }
+    }
+
+    private static void plan(Market m) {
+        Finder f = new Finder(Store.settings, m, Store.history, items, Tracker.LEARNED);
+        int free = Math.max(0, Store.settings.orderSlots - slotsUsed);
+        // slots, not coins, are the limit: don't spend one of the last few on a small order. A quarter of an even share
+        // of your coins per slot, never more than you have free (so a flip is still possible)
+        Store.settings.slotMinOrder = 0; // scaling the minimum with your coins pushed plans into huge orders that didn't fill
+        Planner.Plan p = Planner.plan(f, Store.settings, free, Store.settings.purse, orderedIds);
+        snapshot = new Snapshot(m, f, p, System.currentTimeMillis());
+        dev.bazaaredge.game.Orders.refreshIds();
+    }
+
+    // ------------------------------------------------------------------ names
+
+    /** Order-free name key, so "Shard Komodo Dragon" and "Komodo Dragon Shard" compare equal (see Names). */
+    public static String nameKey(String s) {
+        return dev.bazaaredge.engine.Names.signature(s);
+    }
+
+    private static volatile Map<String, java.util.List<String>> productsByKey = Map.of();
+    private static int productsIndexed = -1;
+
+    /** Index of bazaar products by name key; rebuilt when the product list changes. */
+    private static Map<String, java.util.List<String>> productIndex() {
+        Snapshot s = snapshot;
+        if (s == null) return Map.of();
+        if (s.market().products.size() != productsIndexed) {
+            Map<String, java.util.List<String>> m = new HashMap<>();
+            for (String pid : s.market().products.keySet())
+                m.computeIfAbsent(nameKey(s.finder().name(pid)), k -> new java.util.ArrayList<>()).add(pid);
+            productsByKey = m;
+            productsIndexed = s.market().products.size();
+        }
+        return productsByKey;
+    }
+
+    /** Bazaar product ID for a name as shown in game ("Komodo Dragon Shard" -> SHARD_KOMODO_DRAGON), or null. */
+    public static String idForName(String shown) {
+        Snapshot s = snapshot;
+        if (s == null) return null;
+        java.util.List<String> hits = productIndex().get(nameKey(shown));
+        if (hits != null && !hits.isEmpty()) {
+            if (hits.size() == 1) return hits.get(0);
+            // two products share a name (an old one Hypixel retired and its replacement): prefer the exact wording,
+            // then the one that's actually traded
+            String exact = dev.bazaaredge.engine.Text.key(shown);
+            String best = null;
+            double bestVol = -1;
+            boolean bestExact = false;
+            for (String pid : hits) {
+                boolean ex = dev.bazaaredge.engine.Text.key(s.finder().name(pid)).equals(exact);
+                Market.Product p = s.market().products.get(pid);
+                double vol = p == null ? 0 : p.instaBuysWeek() + p.instaSellsWeek();
+                if (best == null || (ex && !bestExact) || (ex == bestExact && vol > bestVol)) { best = pid; bestVol = vol; bestExact = ex; }
+            }
+            return best;
+        }
+        String id = idByName.get(nameKey(shown));
+        if (id != null && s.market().products.containsKey(id)) return id;
+        String guess = dev.bazaaredge.engine.Text.key(shown).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_");
+        return s.market().products.containsKey(guess) ? guess : null;
+    }
+
+    /** The live flip for one item, if the engine still likes it. */
+    public static Flip liveFlip(String id) {
+        Snapshot s = snapshot;
+        if (s == null || id == null) return null;
+        Market.Product p = s.market().products.get(id);
+        if (p == null) return null;
+        return s.finder().orderFlip(p, Math.max(Store.settings.purse, 1));
+    }
+}

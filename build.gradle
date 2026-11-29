@@ -1,0 +1,103 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'java'
+}
+
+version = project.mod_version
+group = 'dev.bazaaredge'
+base { archivesName = 'bazaar-edge' }
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+// Two parts:
+//   main = the loader, installed once (key bindings, commands, game hooks, mixins, fonts)
+//   core = everything else, loaded by the loader from config/bazaaredge/core/core.jar and swapped live when that changes
+sourceSets {
+    core {
+        java.srcDirs 'src/core/java'
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+        runtimeClasspath += sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+    }
+    // Offline checks of the flip engine against live bazaar data: gradlew engine
+    check {
+        java.srcDirs 'src/check/java'
+        compileClasspath += sourceSets.core.compileClasspath + sourceSets.core.output
+        runtimeClasspath += sourceSets.core.runtimeClasspath + sourceSets.core.output
+    }
+}
+
+def coreDir = layout.buildDirectory.dir('core')
+tasks.register('coreJar', Jar) {
+    from sourceSets.core.output
+    archiveFileName = 'bazaaredge-core.jar'
+    destinationDirectory = coreDir
+    doLast { coreDir.get().file('bazaaredge-core.stamp').asFile.text = String.valueOf(System.currentTimeMillis()) }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+    dependsOn tasks.coreJar
+    // the core ships inside the mod too, so a fresh install works on its own
+    from(coreDir) { include 'bazaaredge-core.jar', 'bazaaredge-core.stamp' }
+}
+
+// gradlew deployCore: puts the new core into the game's config folder; a running game picks it up within a second
+tasks.register('deployCore') {
+    dependsOn tasks.coreJar
+    doLast {
+        def dir = project.findProperty('deploy_dir')
+        if (dir == null) throw new GradleException("Set deploy_dir in ~/.gradle/gradle.properties to the game's config/bazaaredge/core folder")
+        def target = new File(dir)
+        target.mkdirs()
+        def src = coreDir.get().file('bazaaredge-core.jar').asFile.toPath()
+        def tmp = new File(target, 'core.jar.tmp').toPath()
+        java.nio.file.Files.copy(src, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        new File(target, 'core.stamp').text = coreDir.get().file('bazaaredge-core.stamp').asFile.text
+        java.nio.file.Files.move(tmp, new File(target, 'core.jar').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        println "Core deployed to ${target}"
+    }
+}
+tasks.register('engine', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'EngineCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    if (project.hasProperty('args')) args project.property('args').split(' ')
+}
+
+tasks.register('printClasspath') {
+    def cp = sourceSets.core.compileClasspath
+    doLast { file("$buildDir/cp.txt").text = cp.files.join(File.pathSeparator) }
+}
+
+// gradlew runPreview: opens look-alike bazaar menus in a local world, screenshots them into run/screenshots, quits
+loom {
+    runs {
+        preview {
+            inherit client
+            configName = 'Bazaar Edge preview'
+            vmArg '-Dbazaaredge.preview=true'
+            programArgs '--width', '1600', '--height', '900'
+        }
+    }
+}

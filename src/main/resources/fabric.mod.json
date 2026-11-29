@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "bazaaredge",
+  "version": "${version}",
+  "name": "Bazaar Edge",
+  "description": "Hypixel SkyBlock bazaar flip planner. Shows you what to click and type; never clicks or types for you. Only sends /bz when you type /flip.",
+  "authors": ["you"],
+  "license": "All rights reserved",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.bazaaredge.shim.Loader"] },
+  "mixins": ["bazaaredge.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=26.2 <26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
