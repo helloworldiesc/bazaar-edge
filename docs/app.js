@@ -1,5 +1,5 @@
 // Fill these in and the buttons appear. Empty: they stay hidden.
-const DISCORD = '';
+const DISCORD = 'https://discord.gg/UkGnsw7CV3';
 const KOFI = '';
 const SERVER = 'https://statshandler.stat-handler.workers.dev';
 

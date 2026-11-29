@@ -4,6 +4,8 @@ A Hypixel SkyBlock bazaar flip planner for Fabric, Minecraft 26.2. It shows what
 next. It never clicks or types for you. The only command it sends is the one that opens your bazaar, when you type
 `/flip` or press its key.
 
+[Website](https://helloworldiesc.github.io/bazaar-edge/) | [Discord](https://discord.gg/UkGnsw7CV3)
+
 Not affiliated with Hypixel or Mojang. Hypixel doesn't approve any mod: use it at your own risk.
 
 ## Install
