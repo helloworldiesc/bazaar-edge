@@ -33,7 +33,10 @@ public final class DashboardScreen extends Screen {
                 .bounds(bx, y + 48, BUTTON_W, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Settings"), b -> minecraft.gui.setScreen(new SettingsScreen()))
                 .bounds(bx, y + 72, BUTTON_W, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose()).bounds(bx, y + 96, BUTTON_W, 20).build());
+        boolean live = Flippers.available();
+        if (live) addRenderableWidget(Button.builder(Component.literal("Live flippers"), b -> minecraft.gui.setScreen(StatsScreen.live(this)))
+                .bounds(bx, y + 96, BUTTON_W, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose()).bounds(bx, y + (live ? 120 : 96), BUTTON_W, 20).build());
     }
 
     private static String sessionLabel() { return Session.active() ? "Stop session" : "Start session"; }

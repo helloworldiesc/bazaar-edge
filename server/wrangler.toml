@@ -1,0 +1,16 @@
+name = "bazaar-edge"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+# no request logs: nothing about players is kept
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "LiveBoard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveBoard"]

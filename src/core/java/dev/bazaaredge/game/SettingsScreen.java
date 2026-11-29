@@ -171,7 +171,15 @@ public final class SettingsScreen extends Screen {
                 addRenderableWidget(cycle(colX, y, 280, () -> "Orders open with: /" + p.ordersCommand,
                         () -> p.ordersCommand = "bz".equals(p.ordersCommand) ? "managebazaarorders" : "bz"));
                 y += ROW;
-                addRenderableWidget(toggle(colX, y, 280, "Live updates", () -> p.liveUpdates, v -> { p.liveUpdates = v; Store.saveSettings(); }));
+                boolean live = Flippers.available();
+                addRenderableWidget(toggle(colX, y, live ? 136 : 280, "Live updates", () -> p.liveUpdates, v -> { p.liveUpdates = v; Store.saveSettings(); }));
+                if (live) {
+                    addRenderableWidget(toggle(colX + 144, y, 136, "Flippers line", () -> p.flippersPanel, v -> p.flippersPanel = v));
+                    y += ROW;
+                    addRenderableWidget(cycle(colX, y, 280, () -> "Live flippers: " + flippersName(),
+                            // Off comes first, so nobody passes through their name on the way to it
+                            () -> Flippers.choose(next(new String[]{"off", "anonymous", "name"}, Flippers.mode()))));
+                }
             }
             case "Flair" -> {
                 addRenderableWidget(cycle(colX, y, 280, () -> "Money rain: " + rainName(p.moneyRain),
@@ -206,6 +214,15 @@ public final class SettingsScreen extends Screen {
     private static String next(String[] all, String cur) {
         for (int i = 0; i < all.length; i++) if (all[i].equals(cur)) return all[(i + 1) % all.length];
         return all[0];
+    }
+
+    private static String flippersName() {
+        return switch (Flippers.mode()) {
+            case "name" -> "My name";
+            case "anonymous" -> "Anonymous";
+            case "off" -> "Off";
+            default -> "Not chosen (nothing sent)";
+        };
     }
 
     private static String rainName(String r) {

@@ -21,7 +21,7 @@ import java.util.Map;
  * buy and sale. Opened from the Stats button on the inventory card, the dashboard, or /bzedge stats.
  */
 public final class StatsScreen extends Screen {
-    private static final String[] TABS = {"Overview", "Earners", "Losses", "Money", "History"};
+    private static final String[] TABS = {"Overview", "Earners", "Losses", "Money", "History", "Live"};
     private static final int BUY_COL = 0xFF5B93F0, SELL_COL = 0xFFC77B30, HELD_COL = 0xFFB07CF0;
     private static int tab = 0;                    // remembered between openings
     private static boolean earnersSession = false; // earners: this session, or all time
@@ -30,9 +30,10 @@ public final class StatsScreen extends Screen {
     private int maxScroll;
     private final Map<String, String> names = new HashMap<>(); // saved item key -> in-game name
 
-    /** One line of a tab. kind: 0 row, 1 heading, 2 big number, 3 note. */
+    /** One line of a tab. kind: 0 row, 1 heading, 2 big number, 3 note, 4 the choice of how you show to others. */
     private record Row(int kind, String left, String mid, String right, int color, double bar, int barColor) {
         static Row head(String s) { return new Row(1, s, "", "", 0, 0, 0); }
+        static Row choice() { return new Row(4, "", "", "", 0, 0, 0); }
         static Row note(String s) { return new Row(3, s, "", "", 0, 0, 0); }
         static Row big(String label, String sub, String value, boolean negative) { return new Row(2, label, sub, value, negative ? -1 : 1, 0, 0); }
         static Row of(String l, String m, String r, int c) { return new Row(0, l, m, r, c, 0, 0); }
@@ -44,8 +45,15 @@ public final class StatsScreen extends Screen {
         this.parent = parent;
     }
 
+    /** Straight to the live flippers tab. */
+    public static StatsScreen live(Screen parent) {
+        tab = TABS.length - 1;
+        return new StatsScreen(parent);
+    }
+
     @Override
     protected void init() {
+        if (tab == TABS.length - 1 && !Flippers.available()) tab = 0;
         names.clear();
         Poller.Snapshot s = Poller.snapshot();
         if (s != null) {
@@ -96,14 +104,17 @@ public final class StatsScreen extends Screen {
         ty += lh + 6;
 
         // tabs
+        int tabs = Flippers.available() ? TABS.length : TABS.length - 1, textW = 0;
+        for (int i = 0; i < tabs; i++) textW += Theme.w(font, TABS[i]);
+        int tabPad = Math.max(2, Math.min(10, (inner - textW - 3 * (tabs - 1)) / tabs)); // wide fonts still fit in one line
         int tx = cx;
-        for (int i = 0; i < TABS.length; i++) {
-            int tw = Theme.w(font, TABS[i]) + 10;
+        for (int i = 0; i < tabs; i++) {
+            int tw = Theme.w(font, TABS[i]) + tabPad;
             final int idx = i;
             if (i == tab) {
                 Hd.roundRect(g, tx, ty, tw, lh + 3, 3, (t.accent() & 0xFFFFFF) | 0x50000000);
                 Hd.roundBorder(g, tx, ty, tw, lh + 3, 3, t.accent());
-                Theme.txt(g, font, TABS[i], tx + 5, ty + 2, t.white(), false);
+                Theme.txt(g, font, TABS[i], tx + tabPad / 2, ty + 2, t.white(), false);
             } else {
                 Overlay.button(g, font, tx, ty, tw, lh + 3, TABS[i], t.grey(), mx, my, () -> { tab = idx; scroll = shownScroll = 0; });
             }
@@ -118,6 +129,7 @@ public final class StatsScreen extends Screen {
             case 2 -> losses(t);
             case 3 -> money(t);
             case 4 -> history(t);
+            case 5 -> flippers(t);
             default -> overview(t);
         };
         int total = 0;
@@ -150,6 +162,7 @@ public final class StatsScreen extends Screen {
             case 1 -> lh + 8;
             case 2 -> lh * 2 + 6;
             case 3 -> lh + 1;
+            case 4 -> lh + 9;
             default -> lh + 3;
         };
     }
@@ -169,6 +182,18 @@ public final class StatsScreen extends Screen {
                 Theme.txt(g, font, Theme.fit(font, row.mid(), inner - vw - 10), cx + vw + 10, ry + 3 + lh, t.grey(), false);
             }
             case 3 -> Theme.txt(g, font, Theme.fit(font, row.left(), inner), cx, ry, t.grey(), false);
+            case 4 -> {
+                if (ry < top || ry + rh > bottom) return; // only when all of it shows, so no half-hidden button is clickable
+                String[] modes = {"name", "anonymous", "off"}, labels = {"My name", "Anonymous", "Off"};
+                int bw = (inner - 8) / 3;
+                for (int i = 0; i < 3; i++) {
+                    String mode = modes[i];
+                    boolean chosen = Flippers.mode().equals(mode);
+                    int bx = cx + i * (bw + 4);
+                    if (chosen) Hd.roundRect(g, bx, ry + 3, bw, lh + 3, 3, (t.accent() & 0xFFFFFF) | 0x50000000);
+                    Overlay.button(g, font, bx, ry + 3, bw, lh + 3, labels[i], chosen ? t.white() : t.grey(), mx, my, () -> Flippers.choose(mode));
+                }
+            }
             default -> {
                 boolean hover = my >= ry && my < ry + rh && my >= top && my < bottom && mx >= cx - 3 && mx < cx + inner + 3;
                 if (row.bar() > 0)
@@ -367,6 +392,60 @@ public final class StatsScreen extends Screen {
             }
         }
         return rows;
+    }
+
+    private List<Row> flippers(Theme t) {
+        List<Row> rows = new ArrayList<>();
+        if (!Flippers.on()) {
+            rows.add(Row.head("Live flippers"));
+            notes(rows, "See who else is flipping with Bazaar Edge right now.");
+            notes(rows, Flippers.explain());
+            rows.add(Row.head("Show me to others as"));
+            rows.add(Row.choice());
+            notes(rows, "Shared while you flip: session profit, coins per hour, flips, pending and minutes. Never your items or orders.");
+            return rows;
+        }
+        Flippers.wanted();
+        dev.bazaaredge.engine.Live.Board b = Flippers.board();
+        if (b == null) notes(rows, Flippers.failed() ? "Can't reach the server right now. It keeps trying." : "Loading");
+        else {
+            rows.add(Row.big(b.live() + (b.live() == 1 ? " FLIPPER LIVE" : " FLIPPERS LIVE"), "Coins per hour, all together",
+                    b.live() == 0 ? "0" : Overlay.signed(b.perHour()) + "/h", b.perHour() < 0));
+            if (b.flippers().isEmpty()) notes(rows, Session.active() ? "Nobody yet. You show up within 15 seconds." : "Nobody right now. /flip puts you on the list.");
+            double max = 0;
+            for (dev.bazaaredge.engine.Live.Flipper f : b.flippers()) if (!Double.isNaN(f.perHour())) max = Math.max(max, f.perHour());
+            int rank = 1;
+            for (dev.bazaaredge.engine.Live.Flipper f : b.flippers()) {
+                boolean rated = !Double.isNaN(f.perHour());
+                rows.add(Row.bar(rank++ + ". " + f.shownName(), f.minutes() < 60 ? f.minutes() + "m in" : f.minutes() / 60 + "h " + f.minutes() % 60 + "m in",
+                        rated ? Overlay.signed(f.perHour()) + "/h" : "just started", rated ? money(t, f.perHour()) : t.grey(),
+                        rated && max > 0 && f.perHour() > 0 ? f.perHour() / max : 0, f.you() ? t.accent() : t.good()));
+                notes(rows, Overlay.signed(f.profit()) + " profit, " + f.flips() + (f.flips() == 1 ? " flip, " : " flips, ")
+                        + Overlay.signed(f.pending()) + " pending");
+            }
+            if (b.live() > 1) {
+                rows.add(Row.head("All together"));
+                rows.add(Row.of("Session profit", "", Overlay.signed(b.profit()), money(t, b.profit())));
+                rows.add(Row.of("Pending", "if open orders finished now", Overlay.signed(b.pending()), b.pending() < 0 ? t.bad() : Theme.pending()[0]));
+                rows.add(Row.of("Flips sold", "", String.valueOf(b.flips()), t.white()));
+            }
+        }
+        rows.add(Row.head("Show me to others as"));
+        rows.add(Row.choice());
+        notes(rows, Flippers.explain());
+        return rows;
+    }
+
+    /** A note over as many lines as it needs. */
+    private void notes(List<Row> rows, String text) {
+        int max = Math.min(width - 16, 340) - 16;
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            if (line.length() > 0 && Theme.w(font, line + " " + word) > max) { rows.add(Row.note(line.toString())); line.setLength(0); }
+            if (line.length() > 0) line.append(' ');
+            line.append(word);
+        }
+        if (line.length() > 0) rows.add(Row.note(line.toString()));
     }
 
     // ------------------------------------------------------------------ helpers

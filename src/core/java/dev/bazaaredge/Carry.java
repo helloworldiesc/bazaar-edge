@@ -21,6 +21,7 @@ final class Carry {
         Guide.export(out);
         Orders.export(out);
         Profit.export(out);
+        dev.bazaaredge.game.Flippers.export(out);
         out.put("fx.streak", String.valueOf(Fx.streak()));
     }
 
@@ -31,6 +32,7 @@ final class Carry {
             Guide.restore(in);
             Orders.restore(in);
             Profit.restore(in);
+            dev.bazaaredge.game.Flippers.restore(in);
             Fx.setStreak(Integer.parseInt(in.getOrDefault("fx.streak", "0")));
             Session.restore(Boolean.parseBoolean(in.getOrDefault("session.active", "false")));
         } catch (Exception e) {

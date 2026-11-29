@@ -52,7 +52,7 @@ public class BazaarEdge implements Hooks {
     public static final Logger LOG = LoggerFactory.getLogger("BazaarEdge");
 
     private static KeyMapping openKey, panelKey, settingsKey;
-    private static boolean openSettings, openDashboard, openStats, flipQueued;
+    private static boolean openSettings, openDashboard, openStats, openLive, flipQueued;
     private static final Deque<String> recentMenus = new ArrayDeque<>();
     private static final Deque<String> recentChat = new ArrayDeque<>();
     private static int tick;
@@ -98,11 +98,13 @@ public class BazaarEdge implements Hooks {
         if (flipQueued && mc.gui.screen() == null) { flipQueued = false; flip(); }
         if (Session.active() && mc.gui.screen() == null && tick % 10 == 0) Guide.update(null);
         Profit.tick();
+        dev.bazaaredge.game.Flippers.tick();
         while (panelKey.consumeClick()) togglePanel();
         while (settingsKey.consumeClick()) openSettings = true;
         if (openSettings && mc.gui.screen() == null) { openSettings = false; mc.gui.setScreen(new SettingsScreen()); }
         if (openDashboard && mc.gui.screen() == null) { openDashboard = false; mc.gui.setScreen(new DashboardScreen()); }
         if (openStats && mc.gui.screen() == null) { openStats = false; mc.gui.setScreen(new dev.bazaaredge.game.StatsScreen(null)); }
+        if (openLive && mc.gui.screen() == null) { openLive = false; mc.gui.setScreen(dev.bazaaredge.game.StatsScreen.live(null)); }
     }
 
     @Override
@@ -352,6 +354,13 @@ public class BazaarEdge implements Hooks {
             case "settings": openSettings = true; return 1;
             case "dashboard": openDashboard = true; return 1;
             case "stats": openStats = true; return 1;
+            case "flippers": {
+                if (!dev.bazaaredge.game.Flippers.available()) return err(src, "Live flippers isn't set up yet.");
+                if (rest.isEmpty()) { openLive = true; return 1; }
+                if (!rest.equals("name") && !rest.equals("anonymous") && !rest.equals("off")) return err(src, "Write it like /bzedge flippers name (or anonymous, off)");
+                dev.bazaaredge.game.Flippers.choose(rest);
+                return say(src, dev.bazaaredge.game.Flippers.explain());
+            }
             case "test": Fx.profit("Test Item", 64, 1_234_567, false); return 1;
             case "locked": {
                 if (Store.settings.lockedReasons.isEmpty()) return say(src, "No locked items.");
@@ -385,7 +394,7 @@ public class BazaarEdge implements Hooks {
                 + ", you check every " + Text.minutes(s.checkEveryMinutes / 60) + ", risk " + s.riskAversion
                 + ", NPC flips " + (s.npcFlips ? "on" : "off"));
         say(src, "Change: /bzedge purse <25m|auto>, slots <n>, tax <percent>, fill <minutes>, check <minutes>, risk <0-5>, npc <on|off>");
-        say(src, "Also: /bzedge settings, dashboard, top, skip/unskip <item>, session (reset), test (popup), dump (bug report), reload");
+        say(src, "Also: /bzedge settings, dashboard, stats, " + (dev.bazaaredge.game.Flippers.available() ? "flippers, " : "") + "top, skip/unskip <item>, session (reset), test (popup), dump (bug report), reload");
         say(src, "Session profit " + (Tracker.sessionProfit() >= 0 ? "+" : "") + Text.coins(Tracker.sessionProfit())
                 + ", all time " + (Tracker.allTimeProfit() >= 0 ? "+" : "") + Text.coins(Tracker.allTimeProfit()));
         return 1;

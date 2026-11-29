@@ -285,6 +285,7 @@ public final class Overlay {
             case "elaborate" -> List.of("header", "hero", "tiles", "meters", "graph", "next", "risky", "plan", "stats");
             default -> List.of("header", "hero", "tiles", "meters", "graph", "next", "risky", "plan");
         });
+        if (order.contains("tiles") && Flippers.on() && Store.prefs.flippersPanel) order.add(order.indexOf("graph") + 1, "flippers");
         if (theme.nextFirst() && order.contains("header")) {
             order.remove("next");
             order.remove("risky");
@@ -344,6 +345,7 @@ public final class Overlay {
             case "tiles" -> tileH + GAP;
             case "meters" -> meterH + GAP;
             case "graph" -> GRAPH_H + lh + 2 + GAP;
+            case "flippers" -> lh + GAP;
             case "next" -> nextH + GAP;
             case "risky" -> risky == null ? 0 : riskH + GAP;
             case "plan" -> lh;
@@ -363,6 +365,7 @@ public final class Overlay {
             case "tiles" -> tileH;
             case "meters" -> lh * 2 + 6; // what meters() really advances
             case "graph" -> GRAPH_H + lh + 2;
+            case "flippers" -> lh;
             case "next" -> nextH;
             case "risky" -> risky == null ? 0 : riskH;
             case "plan" -> lh;
@@ -507,6 +510,7 @@ public final class Overlay {
                 }
                 case "meters" -> { ty = meters(g, font, x, w, cx, inner, ty, lh, now); ty += G; }
                 case "graph" -> { graph(g, font, cx, ty, inner, mx, my); ty += GRAPH_H + lh + 2 + G; }
+                case "flippers" -> { flippersLine(g, font, x, w, cx, inner, ty, lh, mx, my); ty += lh + G; }
                 case "next" -> { nextBox(g, font, step, tag, tagW, head, details, cx, inner, ty, nextH, lh, now); ty += nextH + G; }
                 case "risky" -> {
                     if (risky == null) break;
@@ -639,6 +643,41 @@ public final class Overlay {
             Hd.roundRect(g, px, ty + 2, pip, pip, 1.5, pc);
         }
         return ty + lh;
+    }
+
+    /** How many are flipping now and what they make together. Hover lists them; outside a menu, a click opens the list. */
+    private static void flippersLine(GuiGraphicsExtractor g, Font font, int x, int w, int cx, int inner, int ty, int lh, int mx, int my) {
+        Flippers.wanted();
+        dev.bazaaredge.engine.Live.Board b = Flippers.board();
+        boolean hover = mx >= cx && mx < cx + inner && my >= ty && my < ty + lh;
+        Theme.txt(g, font, "FLIPPERS", cx, ty, DIM, false);
+        String live = b == null ? (Flippers.failed() ? "offline" : "...") : b.live() + " live";
+        String rate = b == null || b.live() == 0 ? "" : signed(b.perHour()) + "/h";
+        int right = x + w - PAD;
+        if (!rate.isEmpty()) {
+            Theme.txt(g, font, rate, right - Theme.w(font, rate), ty, b.perHour() >= 0 ? GOOD : BAD, false);
+            right -= Theme.w(font, rate) + 8;
+        }
+        int lx = right - Theme.w(font, live);
+        Theme.txt(g, font, live, lx, ty, hover ? WHITE : GREY, false);
+        if (b != null && b.live() > 0) Hd.roundRect(g, lx - 7, ty + 2, 4, 4, 2, Glow.mix(GOOD, 0xFFFFFFFF, Glow.pulse(1600) * 0.4f));
+        Object open = Minecraft.getInstance().gui.screen();
+        boolean menu = open instanceof AbstractContainerScreen<?>;
+        if (hover) {
+            List<String> tip = new ArrayList<>(List.of("Flipping now" + (menu ? "" : " (click for details)")));
+            if (b == null) tip.add(Flippers.failed() ? "Can't reach the server right now" : "Loading");
+            else if (b.flippers().isEmpty()) tip.add("Nobody right now");
+            else {
+                int n = 0;
+                for (dev.bazaaredge.engine.Live.Flipper f : b.flippers()) {
+                    if (n++ >= 8) { tip.add("and " + (b.live() - 8) + " more"); break; }
+                    tip.add(f.shownName() + "  " + (Double.isNaN(f.perHour()) ? "just started" : signed(f.perHour()) + "/h") + "  " + signed(f.profit()));
+                }
+            }
+            tooltip = tip;
+        }
+        if (!menu && open instanceof net.minecraft.client.gui.screens.Screen parent)
+            buttons.add(new Btn(cx, ty, inner, lh, () -> Minecraft.getInstance().gui.setScreen(StatsScreen.live(parent))));
     }
 
     /** The next step: tag, headline, details, with the step-change flash and the chosen transition. */

@@ -101,6 +101,12 @@ public final class Store {
         public String entrance = "slide";
         /** Blur the world behind bazaar menus (strength from Minecraft's Menu Background Blur setting). */
         public boolean blurMenus = false;
+        /** Live flippers: "ask" (not chosen: nothing sent), "name", "anonymous" or "off". */
+        public String flippers = "ask";
+        /** The chat question about it was shown. */
+        public boolean flippersAsked = false;
+        /** The live flippers line in the panel. */
+        public boolean flippersPanel = true;
         /** Download signed updates and swap them in while playing. */
         public boolean liveUpdates = true;
         /** Seconds between bazaar data refreshes. Hypixel updates it about every 20 s. */

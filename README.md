@@ -22,10 +22,23 @@ This means new code from this project runs in your game automatically, so only i
 
 - Updates must be signed with a key that only the developer has. Anything else is refused, even from this repo.
 - An update that fails to load is undone.
-- Nothing about you is sent: the mod only downloads.
+- Checking for updates sends nothing about you: it only downloads.
 - To turn it off: settings, Orders tab, "Live updates".
 
 Now and then a change needs a fresh download of the jar. The mod tells you in chat.
+
+## Live flippers
+
+See who else is flipping right now: a line in the panel, and a list with everyone's numbers in Stats, Live tab. The mod
+asks once, in chat, and sends nothing until you choose:
+
+- **My name:** others see your Minecraft name and your session's profit, coins per hour, flips, pending and minutes.
+- **Anonymous:** the same numbers without your name.
+- **Off:** nothing is sent.
+
+Your items, orders and purse are never shared. The server (in `server/`) keeps the list in memory only and drops you 45
+seconds after you stop. It doesn't show your address or keep a log. Names aren't checked against Mojang, so the list is
+for fun. Change it any time in settings, Orders tab, or with `/bzedge flippers`.
 
 ## Developing
 
