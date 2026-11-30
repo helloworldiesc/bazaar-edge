@@ -4,7 +4,15 @@ compatibility_date = "2026-06-01"
 workers_dev = true
 preview_urls = false
 
-# bazaaredge.org and www are added here once Cloudflare runs the domain's DNS
+[[routes]]
+pattern = "bazaaredge.org"
+zone_name = "bazaaredge.org"
+custom_domain = true
+
+[[routes]]
+pattern = "www.bazaaredge.org"
+zone_name = "bazaaredge.org"
+custom_domain = true
 
 [observability]
 enabled = false
