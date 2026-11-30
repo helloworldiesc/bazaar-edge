@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bazaar Edge: a free Hypixel SkyBlock bazaar flipping mod</title>
 <meta name="description" content="Bazaar Edge shows you what to buy and sell on the Hypixel SkyBlock bazaar and which slot to click next. Free, and it never clicks for you.">
-<meta name="theme-color" content="#0a0d0b">
+<meta name="theme-color" content="#070a08">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bazaar Edge">
 <meta property="og:description" content="Know your next bazaar click. A free flipping mod for Hypixel SkyBlock that never clicks for you.">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="wall" aria-hidden="true"></canvas>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="bar">
@@ -32,17 +33,25 @@
 
 <main id="main">
 <section class="hero" id="top">
-  <div class="pitch">
+  <div class="stage" data-scene="hero" aria-hidden="true"></div>
+  <div class="pitch" data-quiet>
     <h1>Know your next bazaar click.</h1>
-    <p class="lead">Bazaar Edge is a free mod for Hypixel SkyBlock. It works out which flips are worth your coins, then shows you the exact slot to click, from the first buy order to the final claim.</p>
+    <p class="lead">A free mod for Hypixel SkyBlock. It works out which flips are worth your coins, then shows you the exact slot to click.</p>
     <div class="cta">
       <a class="btn main" href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">Download for 26.2</a>
       <a class="btn" href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">Download for 26.1.2</a>
     </div>
     <p class="fine">Fabric, with Fabric API. It never clicks or types for you.</p>
   </div>
+</section>
 
-  <div class="demo" aria-label="Demo of the mod">
+<section class="try" id="try">
+  <div class="intro" data-quiet>
+    <h2>Flip one, right now.</h2>
+    <p>Click the glowing slot. Buy, claim, list, get undercut, relist, collect. The mod points at every one of those clicks in the real menus.</p>
+    <p id="hint" class="hint" aria-live="polite">Made-up items, same idea.</p>
+  </div>
+  <div class="demo" data-quiet="box" aria-label="Demo of the mod">
     <div class="chest" id="chest">
       <p class="chest-title" id="chestTitle">Bazaar</p>
       <div class="slots" id="slots"></div>
@@ -55,87 +64,79 @@
       <svg id="graph" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Profit so far"><path id="area"/><path id="curve"/></svg>
       <div class="next" id="next"><div><b id="stepHead"></b><p id="stepText"></p></div><span class="chip" id="chip">BUY</span></div>
     </div>
-    <p class="hint" id="hint" aria-live="polite">Try it: click the glowing slot.</p>
   </div>
 </section>
 
-<section class="themes" aria-labelledby="themesH">
-  <h2 id="themesH">The mod has eleven looks. Try them here.</h2>
-  <div class="swatches" id="swatches" role="group" aria-label="Choose a look"></div>
-</section>
-
-<section class="what" id="what">
-  <h2>What it does</h2>
-  <div class="grid">
-    <article class="wide">
-      <h3>Plans around your coins</h3>
-      <p>It watches live bazaar prices and how often each item gets undercut, then picks orders that fit your purse, your order slots and the time you have to click. Your own fill times teach it which items really move.</p>
-      <ul class="plan" aria-label="Example plan">
-        <li><span>1</span>Most coins per hour for each slot</li>
-        <li><span>2</span>Sized to fill before you check back</li>
-        <li><span>3</span>Steers clear of pumps, crashes and fake gaps</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Points at the slot</h3>
-      <p>The right slot lights up in the menu, with a short label saying why. On signs, the amount or price is copied, so you paste and press Done.</p>
-    </article>
-    <article>
-      <h3>Catches undercuts</h3>
-      <p>Undercut orders are marked, and it tells you which ones are worth relisting and which to leave alone.</p>
-    </article>
-    <article>
-      <h3>Counts real profit</h3>
-      <p>Flip profit is what you sold for, minus what it cost, after tax. Stats show your best earners, your losses and where your coins are.</p>
-    </article>
-    <article>
-      <h3>Minds the daily limit</h3>
-      <p>Hypixel counts about 15b of orders a day, relists included. The panel shows how much you have used, and the guide stops you before you cancel something you can't list again.</p>
-    </article>
-    <article>
-      <h3>Live flippers</h3>
-      <p>See who else is flipping right now and how they are doing. By name, anonymously, or not at all.</p>
-    </article>
-    <article>
-      <h3>Share your wins</h3>
-      <p>Post a flip or a whole session to the Discord from the Stats screen, and join the weekly leaderboard.</p>
-    </article>
+<section class="looks">
+  <div class="intro" data-quiet>
+    <h2>Eleven looks in the mod. Wear one here.</h2>
+    <div class="swatches" id="swatches" role="group" aria-label="Choose a look"></div>
   </div>
+  <div class="stage" data-scene="looks" aria-hidden="true"></div>
 </section>
 
-<section class="never">
-  <div>
+<section class="story" id="what">
+  <div class="steps" data-quiet>
+    <article data-scene="plan"><div class="stage mini" data-scene="plan" aria-hidden="true"></div>
+      <h2>Plans around your coins</h2>
+      <p>It watches live prices and how often each item gets undercut, then picks orders that fit your purse, your order slots and the time you have to click. Your own fill times teach it which items really move.</p></article>
+    <article data-scene="slot"><div class="stage mini" data-scene="slot" aria-hidden="true"></div>
+      <h2>Points at the slot</h2>
+      <p>The right slot lights up in the menu, with a short label saying why. On signs, the amount or price is copied, so you paste and press Done.</p></article>
+    <article data-scene="undercut"><div class="stage mini" data-scene="undercut" aria-hidden="true"></div>
+      <h2>Catches undercuts</h2>
+      <p>Undercut orders are marked, and it tells you which ones are worth relisting and which to leave alone.</p></article>
+    <article data-scene="profit"><div class="stage mini" data-scene="profit" aria-hidden="true"></div>
+      <h2>Counts real profit</h2>
+      <p>What you sold for, minus what it cost, after tax. Stats show your best earners, your losses and where your coins are.</p></article>
+    <article data-scene="limit"><div class="stage mini" data-scene="limit" aria-hidden="true"></div>
+      <h2>Minds the daily limit</h2>
+      <p>Hypixel counts about 15b of orders a day, relists included. The panel shows how much you have used, and once it runs out the guide stops you cancelling what you can't list again.</p></article>
+    <article data-scene="live"><div class="stage mini" data-scene="live" aria-hidden="true"></div>
+      <h2>Live flippers</h2>
+      <p>See who else is flipping right now and how they are doing. By name, anonymously, or not at all.</p></article>
+    <article data-scene="wins"><div class="stage mini" data-scene="wins" aria-hidden="true"></div>
+      <h2>Share your wins</h2>
+      <p>Post a flip or a whole session to the Discord from the Stats screen, and join the weekly leaderboard.</p></article>
+  </div>
+  <div class="pin"><div class="stage" id="pinned" data-scene="plan" aria-hidden="true"></div></div>
+</section>
+
+<section class="split never">
+  <div class="stage" data-scene="shield" aria-hidden="true"></div>
+  <div data-quiet>
     <h2>What it never does</h2>
-    <p>Your account and your clicks stay yours.</p>
+    <ul>
+      <li><b>Never clicks, buys or sells for you.</b> The only command it sends opens a menu, when you type <code>/flip</code> or press its key.</li>
+      <li><b>Never sends your login.</b> No passwords or session tokens go to the Bazaar Edge server.</li>
+      <li><b>Never shares you by default.</b> Live flippers, shared wins and the leaderboard are off until you choose them. Your items, orders and purse are never on the live list.</li>
+      <li><b>Never runs unsigned updates.</b> Every live update must carry the developer's signature. You can turn updates off.</li>
+    </ul>
   </div>
-  <ul>
-    <li><b>Never clicks, buys or sells for you.</b> The only command it sends opens a menu, when you type <code>/flip</code> or press its key.</li>
-    <li><b>Never sends your login.</b> No passwords or session tokens go to the Bazaar Edge server.</li>
-    <li><b>Never shares you by default.</b> Live flippers, shared wins and the leaderboard are off until you choose them. Your items, orders and purse are never on the live list.</li>
-    <li><b>Never runs unsigned updates.</b> Every live update must carry the developer's signature. You can turn updates off.</li>
-  </ul>
 </section>
 
-<section class="install" id="install">
-  <h2>Install</h2>
-  <ol>
-    <li><b>Get a Fabric instance</b><p>Minecraft 26.2 or 26.1.2 with Fabric API. The Skyblocker Modpack already has both.</p></li>
-    <li><b>Drop in the jar</b><p>Put <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">the 26.2 jar</a> or <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">the 26.1.2 jar</a> in your <code>mods</code> folder.</p></li>
-    <li><b>Type /flip</b><p>Join SkyBlock and follow the glowing slot. <code>/bzedge</code> shows help.</p></li>
-  </ol>
-  <p class="note">You install it once. New versions swap in while you play, so only install it if you trust the developer. The whole source is <a href="https://github.com/helloworldiesc/bazaar-edge">on GitHub</a>.</p>
+<section class="split install flip" id="install">
+  <div data-quiet>
+    <h2>Install</h2>
+    <ol>
+      <li><h3>Get a Fabric instance</h3><p>Minecraft 26.2 or 26.1.2 with Fabric API. The Skyblocker Modpack already has both.</p></li>
+      <li><h3>Drop in the jar</h3><p>Put <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">the 26.2 jar</a> or <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">the 26.1.2 jar</a> in your <code>mods</code> folder.</p></li>
+      <li><h3>Type /flip</h3><p>Join SkyBlock and follow the glowing slot. <code>/bzedge</code> shows help.</p></li>
+    </ol>
+    <p class="note">You install it once. New versions swap in while you play, so only install it if you trust the developer. The whole source is <a href="https://github.com/helloworldiesc/bazaar-edge">on GitHub</a>.</p>
+  </div>
+  <div class="stage" data-scene="install" aria-hidden="true"></div>
 </section>
 
-<section class="support" id="support">
-  <div class="why">
+<section class="split support" id="support">
+  <div class="stage" data-scene="star" aria-hidden="true"></div>
+  <div data-quiet>
     <h2>Support it</h2>
     <p>Every feature is free and stays free. If the mod made you some coins, a tip keeps it going.</p>
     <a class="btn gold kofi" href="#" hidden>Tip on Ko-fi</a>
     <p class="soon kofi-soon">Ko-fi opens soon.</p>
-  </div>
-  <div class="perks">
     <h3>A thank you for any tip</h3>
-    <ul>
+    <ul class="perks">
       <li>A gold star by your name on the Discord leaderboard and your shared wins</li>
       <li>The Supporter role in the Discord</li>
       <li>Your name on this page, if your tip is public</li>
@@ -145,13 +146,16 @@
   </div>
 </section>
 
-<section class="join discord" id="discord" hidden>
-  <h2>Flip with company</h2>
-  <p>Wins, the weekly leaderboard, help, and new versions as they land.</p>
-  <a class="btn main invite" href="#">Join the Discord</a>
+<section class="split flip join discord" id="discord" hidden>
+  <div data-quiet>
+    <h2>Flip with company</h2>
+    <p>Wins, the weekly leaderboard, help, and new versions as they land.</p>
+    <a class="btn main invite" href="#">Join the Discord</a>
+  </div>
+  <div class="stage" data-scene="talk" aria-hidden="true"></div>
 </section>
 
-<section class="faq">
+<section class="faq" data-quiet>
   <h2>Questions</h2>
   <dl>
     <div><dt>Is it allowed on Hypixel?</dt><dd>Hypixel doesn't approve any mod, so you use it at your own risk. Bazaar Edge shows information and never automates clicks.</dd></div>
@@ -160,12 +164,15 @@
     <div><dt>Where do the prices come from?</dt><dd>Hypixel's public bazaar data, refreshed about every 20 seconds, and the live prices in your own menus.</dd></div>
   </dl>
 </section>
+
+<section class="finale"><div class="stage" data-scene="word" aria-hidden="true"></div></section>
 </main>
 
-<footer>
+<footer data-quiet="box">
   <p>Bazaar Edge is a fan-made mod. Not affiliated with, or endorsed by, Hypixel, Mojang or Microsoft.</p>
   <p><a href="https://github.com/helloworldiesc/bazaar-edge">GitHub</a> <a class="discord-link" href="#" hidden>Discord</a> <a href="https://github.com/helloworldiesc/bazaar-edge#live-flippers">Privacy</a></p>
 </footer>
+<script src="wall.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

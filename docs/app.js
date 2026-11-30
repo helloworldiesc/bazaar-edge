@@ -29,7 +29,7 @@ if (KOFI) {
 // name, background top and bottom, edge, inset, text, grey, accent, good, warn, bad, corner radius, light, glow
 
 const LOOKS = [
-  ['Edge', '#0f1713', '#070a08', '#54e08a40', '#54e08a14', '#e6ffe9', '#9cc7a4', '#54e08a', '#54e08a', '#e8d36a', '#ff6b6b', 10],
+  ['Edge', '#0f1713', '#070a08', '#54e08a40', '#54e08a14', '#e6ffe9', '#a9d3b1', '#54e08a', '#54e08a', '#f4be4f', '#ff6b6b', 10],
   ['Classic', '#1c1c26', '#0e0e14', '#ffffff40', '#ffffff14', '#f2f2f5', '#b4b4c2', '#8fb8ff', '#7ce38b', '#ffc66d', '#ff6b6b', 8],
   ['Clean', '#222228', '#17171b', '#ffffff2e', '#ffffff12', '#f7f7fa', '#b9b9c4', '#6ea8fe', '#6fdc8c', '#f5c46a', '#ff7a7a', 8],
   ['Pastel', '#261d31', '#181222', '#c9a7ff50', '#ffffff16', '#fbf7ff', '#cbc2da', '#c9a7ff', '#9fe6c3', '#ffd6a5', '#ff9aa2', 8],
@@ -44,7 +44,7 @@ const LOOKS = [
 ];
 const KEYS = ['top', 'bottom', 'edge', 'inset', 'white', 'grey', 'accent', 'good', 'warn', 'bad'];
 
-function wear(look) {
+function wear(look, x, y) {
   const s = document.documentElement.style;
   KEYS.forEach((k, i) => s.setProperty('--' + k, look[i + 1]));
   s.setProperty('--r', look[11] + 'px');
@@ -52,6 +52,7 @@ function wear(look) {
   s.setProperty('--goldink', look[12] ? '#ffffff' : '#1c1402');
   s.setProperty('--ink', look[12] ? '#ffffff' : '#08120c');
   s.colorScheme = look[12] ? 'light' : 'dark';
+  Wall.look({ top: look[1], bottom: look[2], accent: look[7], gold: look[12] ? '#cf9a30' : look[9], bad: look[10], day: look[12] }, x, y);
   for (const b of $('swatches').children) b.setAttribute('aria-pressed', String(b.dataset.look === look[0]));
 }
 for (const look of LOOKS) {
@@ -63,7 +64,8 @@ for (const look of LOOKS) {
   dot.style.borderColor = look[7];
   b.append(dot, look[0]);
   b.onclick = () => {
-    wear(look);
+    const at = dot.getBoundingClientRect();
+    wear(look, at.left + 13, at.top + 13);
     try { localStorage.setItem('look', look[0]); } catch { /* private window */ }
   };
   $('swatches').append(b);
@@ -71,6 +73,16 @@ for (const look of LOOKS) {
 let saved = null;
 try { saved = localStorage.getItem('look'); } catch { /* private window */ }
 wear(LOOKS.find((l) => l[0] === saved) ?? LOOKS[0]);
+
+// ---------------------------------------------------------------- the wall behind it all
+
+if (Wall.ok) Wall.start();
+const pinned = $('pinned');
+// the feature nearest the middle of the screen decides what the coins draw
+const watch = new IntersectionObserver((list) => {
+  for (const e of list) if (e.isIntersecting) pinned.dataset.scene = e.target.dataset.scene;
+}, { rootMargin: '-48% 0px -48% 0px' });
+for (const a of document.querySelectorAll('.story article')) watch.observe(a);
 
 // ---------------------------------------------------------------- the demo: one flip, played by clicking
 
@@ -150,7 +162,9 @@ function count() {
 function click(i) {
   const at = STEPS[step](ITEMS[item])[1];
   if (i !== at) { $('hint').textContent = 'Not that one. The glowing slot is next.'; return; }
-  const it = ITEMS[item], focused = document.activeElement === slots[i];
+  const it = ITEMS[item], focused = document.activeElement === slots[i], at0 = slots[i].getBoundingClientRect();
+  // every click rolls out through the coins; a finished flip turns them all gold for a moment
+  Wall.wave(at0.left + at0.width / 2, at0.top + at0.height / 2, step === 5 ? { speed: 1300, turn: 1, push: 16, gold: 1 } : { speed: 900, turn: 1, push: 9, reach: 620, gold: .45 });
   if (step === 1) { locked = it[1] * it[2]; purse -= locked; }
   if (step === 5) {
     const got = it[1] * it[3] * (1 - TAX), made = got - it[1] * it[2];
@@ -168,6 +182,7 @@ function click(i) {
   } else $('hint').textContent = ['Now place the order.', 'Ordered. It fills while you do something else.', 'Got them. Now list them.', 'Listed. Then somebody undercuts you.', 'Back on top.'][step];
   step = (step + 1) % STEPS.length;
   draw();
+  Wall.relayout();
   if (focused) slots[STEPS[step](ITEMS[item])[1]].focus({ preventScroll: true });
 }
 draw();
