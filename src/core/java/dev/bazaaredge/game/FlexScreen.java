@@ -90,7 +90,7 @@ public final class FlexScreen extends Screen {
         super.extractRenderState(g, mx, my, delta);
         Overlay.applyTheme();
         Theme t = Theme.current();
-        Overlay.buttons.clear();
+        Overlay.begin(this);
         int lh = font.lineHeight + 1, pad = 8;
         int w = Math.min(width - 16, 260), inner = w - pad * 2;
         String name = Minecraft.getInstance().getUser().getName();

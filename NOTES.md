@@ -3,6 +3,9 @@
 The newest entry is posted on the Discord when it's published. Start a new entry with ## and a title that's different
 from the last one; changing an old entry posts nothing.
 
+## Fixed: clicks that did nothing in other menus
+- Buttons from a closed Bazaar Edge panel could still catch clicks in other menus and in chat. They no longer do.
+
 ## NPC flips, and no more clicking at blocked prices
 - NPC flips: sells to a shop what it pays more for than the bazaar. Off by default, in settings, Strategy tab.
 - When Market Guard blocks a sell, the guide says why and lists your other items until new prices arrive.

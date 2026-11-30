@@ -134,6 +134,7 @@ public class BazaarEdge implements Hooks {
     @Override
     public void screenExtract(Screen screen, GuiGraphicsExtractor g, int mx, int my, float delta) {
         long t0 = System.nanoTime();
+        if (screen instanceof AbstractContainerScreen<?>) Overlay.begin(screen); // this frame adds back what it draws
         if (screen instanceof InventoryScreen inv) invButton = Overlay.inventoryButton(g, inv, mx, my);
         else if (screen instanceof AbstractContainerScreen<?> c) {
             // the menu is read once per game tick (screenTick); drawing reuses that instead of re-reading every frame
@@ -154,7 +155,8 @@ public class BazaarEdge implements Hooks {
     @Override
     public boolean screenClick(Screen screen, MouseButtonEvent e) {
         Minecraft mc = Minecraft.getInstance();
-        for (Overlay.Btn b : Overlay.buttons) {
+        boolean ours = Overlay.drawnOn(screen);
+        if (ours) for (Overlay.Btn b : Overlay.buttons) {
             if (e.x() >= b.x() && e.x() < b.x() + b.w() && e.y() >= b.y() && e.y() < b.y() + b.h()) {
                 mc.execute(b.action());
                 return false; // a click on our panel's button, not the menu
@@ -191,7 +193,7 @@ public class BazaarEdge implements Hooks {
                 break;
             }
         }
-        for (Overlay.Row r : Overlay.rows) {
+        if (ours) for (Overlay.Row r : Overlay.rows) {
             if (e.x() >= r.x1() && e.x() < r.x2() && e.y() >= r.y1() && e.y() < r.y2()) {
                 if (e.button() == 1) Guide.skip(r.id()); else Guide.focus(r.id());
                 return false; // a click on our panel, not the menu

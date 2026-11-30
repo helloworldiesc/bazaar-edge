@@ -52,7 +52,7 @@ public final class DashboardScreen extends Screen {
         super.extractRenderState(g, mx, my, delta);
         int total = PANEL_W + 10 + BUTTON_W;
         int px = (width - total) / 2;
-        Overlay.buttons.clear();
+        Overlay.begin(this);
         Overlay.panel(g, font, px, PANEL_W, 20, height, Guide.last(), mx, my);
     }
 

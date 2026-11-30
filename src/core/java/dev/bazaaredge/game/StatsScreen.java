@@ -86,7 +86,7 @@ public final class StatsScreen extends Screen {
         super.extractRenderState(g, mx, my, delta);
         Overlay.applyTheme();
         Theme t = Theme.current();
-        Overlay.buttons.clear();
+        Overlay.begin(this);
         int lh = font.lineHeight + 1;
         int w = Math.min(width - 16, 340), h = Math.min(height - 16, 260);
         int x = (width - w) / 2, y = (height - h) / 2;

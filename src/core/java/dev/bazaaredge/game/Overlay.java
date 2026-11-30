@@ -56,6 +56,18 @@ public final class Overlay {
     public record Row(int x1, int y1, int x2, int y2, String id) {}
     public static final List<Row> rows = new ArrayList<>();
 
+    private static Object drawnOn; // the screen the buttons and rows above belong to
+
+    /** Starts a frame on a screen: whatever was clickable before is gone. */
+    public static void begin(Object screen) {
+        rows.clear();
+        buttons.clear();
+        drawnOn = screen;
+    }
+
+    /** Only what was drawn on this very screen may take its clicks; a closed menu's buttons are never left behind. */
+    public static boolean drawnOn(Object screen) { return drawnOn == screen; }
+
     // ------------------------------------------------------------------ container screens
 
     public static void drawContainer(AbstractContainerScreen<?> screen, Menu menu, Guide.Step step, GuiGraphicsExtractor g,
@@ -78,8 +90,7 @@ public final class Overlay {
         drawHighlight(g, screen, step.slotIndex());
         if (menu.kind == Menu.Kind.ORDERS) claimBubbles(g, font, screen, left, top);
 
-        rows.clear();
-        buttons.clear();
+        begin(screen);
         int spaceLeft = left - 10, spaceRight = screen.width - (left + imageW) - 10;
         boolean useLeft = switch (Store.prefs.dock) {
             case "left" -> spaceLeft >= MIN_PANEL || spaceRight < MIN_PANEL;
@@ -1175,7 +1186,7 @@ public final class Overlay {
         int ty = y + PAD;
         Theme.grad(g, font, "BAZAAR EDGE", x + 8, ty, Theme.titleStops(), 5200, 1f, true, 0);
         // a Stats button on the card: biggest earners, losses, where the money went
-        buttons.clear();
+        begin(screen);
         int sw = Theme.w(font, "Stats") + 8;
         button(g, font, x + w - PAD - sw, ty - 2, sw, lh + 2, "Stats", ACCENT, mx, my,
                 () -> Minecraft.getInstance().gui.setScreen(new StatsScreen(screen)));
