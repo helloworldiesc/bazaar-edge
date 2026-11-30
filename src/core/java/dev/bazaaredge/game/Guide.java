@@ -111,7 +111,7 @@ public final class Guide {
         endFlow();
         String id = Poller.idForName(name);
         if (side == Orders.Side.BUY && id != null && id.equals(focusId)) focusId = null;
-        if (side == Orders.Side.SELL) toSell.remove(Poller.nameKey(name));
+        if (side == Orders.Side.SELL) { toSell.remove(Poller.nameKey(name)); guarded.remove(Poller.nameKey(name)); }
     }
 
     /**
@@ -346,13 +346,49 @@ public final class Guide {
         forgetPick();
     }
 
+    /** Sells Market Guard (another mod) blocked because its price data was behind the live price: item -> when. */
+    private static final Map<String, Long> guarded = new java.util.HashMap<>();
+
+    /** "Order blocked: Reduces the best sell-offer price by 45.6% (limit 15.0%)" from Market Guard. */
+    public static void sellGuarded() {
+        if (flowName == null || !flowSell) return;
+        String key = Poller.nameKey(flowName);
+        boolean news = !guarded.containsKey(key);
+        guarded.put(key, System.currentTimeMillis());
+        if (news) Fx.info("Market Guard blocked " + flowName + ": its price is out of date");
+    }
+
+    /** Blocked by Market Guard, and no bazaar data from after that has come in yet. */
+    private static boolean isGuarded(String name) {
+        if (guarded.isEmpty() || name == null) return false;
+        Long at = guarded.get(Poller.nameKey(name));
+        if (at == null) return false;
+        Poller.Snapshot s = Poller.snapshot();
+        if (s == null || s.market().lastUpdated <= at) return true;
+        guarded.remove(Poller.nameKey(name));
+        return false;
+    }
+
+    /** Another of your own orders for the same item is already ahead of this one: nobody else undercut it. */
+    private static boolean behindYourOwn(Orders.Order o) {
+        if (!o.mine || Double.isNaN(o.price)) return false;
+        String key = Poller.nameKey(o.name);
+        for (Orders.Order x : Orders.mine()) {
+            if (x == o || x.side != o.side || x.full() || Double.isNaN(x.price) || !Poller.nameKey(x.name).equals(key)) continue;
+            if (o.side == Orders.Side.SELL ? x.price < o.price - 0.05 : x.price > o.price + 0.05) return true;
+        }
+        return false;
+    }
+
     /** What's claimed and can be listed now: nothing once the daily sell limit is reached (it stays remembered). */
     private static Map<String, Long> listable() {
         if (Limit.noSell()) return Map.of();
-        if (!Store.settings.npcFlips) return toSell;
+        if (!Store.settings.npcFlips && guarded.isEmpty()) return toSell;
         Map<String, Long> out = new LinkedHashMap<>();
-        for (Map.Entry<String, Long> e : toSell.entrySet())
-            if (!Poller.npcBetter(Poller.idForName(displayNames.getOrDefault(e.getKey(), e.getKey())))) out.put(e.getKey(), e.getValue());
+        for (Map.Entry<String, Long> e : toSell.entrySet()) {
+            String nm = displayNames.getOrDefault(e.getKey(), e.getKey());
+            if (!Poller.npcBetter(Poller.idForName(nm)) && !isGuarded(nm)) out.put(e.getKey(), e.getValue());
+        }
         return out;
     }
 
@@ -676,6 +712,7 @@ public final class Guide {
             if (!o.undercut()) continue;
             // it couldn't be relisted today: leave it up, it can still fill
             if (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy() || Limit.savingForSells()) continue;
+            if (behindYourOwn(o)) continue; // the one ahead of it is the one that matters
             if (!o.mine) {
                 // a co-op member's: relisting it uses one of your slots, and cancelling it doesn't free one of yours
                 if (!slotsFull() && worthFixing(o) && Tracker.placedRecently(o.side, o.name, 12) < 3 && fix == null) fix = o;
@@ -902,6 +939,7 @@ public final class Guide {
             if (!toSell.containsKey(Poller.nameKey(nm)))
                 return wrongButton(m, nm, "This is a sell offer, but you're buying " + nm, "Create Buy Order");
         }
+        if (flowSell && isGuarded(flowName) && !sellMenu) { endFlow(); return null; } // something else first
         if (flowSell ? Limit.noSell() : Limit.noBuy()) { endFlow(); return null; }
         if (flowSell) {
             // a sell offer needs a slot too: if the last one went (say, to a buy order) mid-way, stop steering you to
@@ -964,7 +1002,7 @@ public final class Guide {
                 Tone.WARN, null, null, ordersCommand(), List.of()) : null;
         List<Stock.Item> items = Stock.scan();
         for (Stock.Item it : items) {
-            if (it.action() == Stock.Action.JUNK || Poller.npcBetter(it.id())) continue;
+            if (it.action() == Stock.Action.JUNK || Poller.npcBetter(it.id()) || isGuarded(it.name())) continue;
             // worth far more as an offer and no slot to list it: never dump it instantly, wait for a slot
             if (slotsFull() && it.offerGain() >= Stock.OFFER_GAIN) continue;
             if (!needRoom && Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
@@ -1191,6 +1229,7 @@ public final class Guide {
             }
             case SELL_PRICE -> {
                 Menu.SlotText best = liveOption(m);
+                if (isGuarded(name)) return guardedStep(m, best, price);
                 if (best != null && !Double.isNaN(Menu.offeredPrice(best))) {
                     // the notes go by the live price, not the price data's (which can be well behind it)
                     double live = Menu.offeredPrice(best);
@@ -1221,6 +1260,7 @@ public final class Guide {
                             "price per unit", prefill, List.of());
             }
             case CONFIRM_SELL -> {
+                if (isGuarded(name)) return guardedStep(m, null, price);
                 Menu.SlotText s = confirmSlot(m, "sell offer");
                 if (s != null) return new Step(s.index(), "Confirm", plus(d, head), Tone.GOOD, null, null, prefill, List.of());
             }
@@ -1231,6 +1271,18 @@ public final class Guide {
             if (inv != null) return inv;
         }
         return new Step(-1, head, plus(d, "Type /flip"), tone, null, null, prefill, List.of());
+    }
+
+    /** Market Guard refused this price: say why and what the choices are, instead of pointing at a button that won't work. */
+    private static Step guardedStep(Menu m, Menu.SlotText best, double dataPrice) {
+        List<String> d = new ArrayList<>();
+        double live = best == null ? (Double.isNaN(liveMenuPrice) ? Double.NaN : liveMenuPrice) : Menu.offeredPrice(best);
+        if (!Double.isNaN(live) && !Double.isNaN(dataPrice) && live < dataPrice * 0.9)
+            d.add("This menu's live price is " + Text.price(live) + ", but price data still says " + Text.price(dataPrice));
+        else d.add("Its price data is behind this menu's live price");
+        d.add("Exit: the guide lists other things and comes back when new prices arrive");
+        d.add("Only if you trust the live price: hold Ctrl and click");
+        return new Step(closeSlot(m), "Market Guard blocked it: exit", d, Tone.WARN, null, null, ordersCommand(), List.of());
     }
 
     /**

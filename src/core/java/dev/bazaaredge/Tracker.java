@@ -297,6 +297,7 @@ public final class Tracker {
             Guide.notYetTradable(vo.find() ?"the " + vo.group(2) + " " + vo.group(1) : what);
             return;
         }
+        if (line.startsWith("Order blocked:") && line.contains("sell-offer price")) { Guide.sellGuarded(); return; }
         if (line.startsWith("Order blocked:") && line.toLowerCase(java.util.Locale.ROOT).contains("insta")) { Guide.priceBlocked(); return; }
         if (!line.startsWith("[Bazaar]")) return;
         String low = line.toLowerCase(java.util.Locale.ROOT);
