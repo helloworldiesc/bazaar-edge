@@ -272,6 +272,7 @@ public final class Tracker {
             Guide.stashed(st.group(1).toLowerCase(java.util.Locale.ROOT), !line.toLowerCase(java.util.Locale.ROOT).contains("fit"));
             return;
         }
+        dev.bazaaredge.game.Cookie.chat(line);
         Matcher npc = NPC_SOLD.matcher(line);
         if (npc.find()) {
             double coins = Text.parseNumber(npc.group(3));
@@ -497,6 +498,9 @@ public final class Tracker {
         if (old.buyFactor != 1) into.buyFactor = old.buyFactor;
         if (old.sellFactor != 1) into.sellFactor = old.sellFactor;
     }
+
+    /** The item's book if it has one, or null (unlike {@link #held}, never starts one). */
+    public static synchronized ItemBook peek(String name) { return book.items.get("N:" + Poller.nameKey(name)); }
 
     public static synchronized ItemBook held(String name) {
         return item(name);

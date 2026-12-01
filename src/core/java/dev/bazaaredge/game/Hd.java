@@ -82,6 +82,28 @@ public final class Hd {
         roundRect(g, x, y, w, h, radius, color, color);
     }
 
+    /** A filled box with the same smoothed corners whose colour goes from left to right: {@code color} gets 0..1 across it. */
+    public static void roundRectAcross(GuiGraphicsExtractor g, double x, double y, double w, double h, double radius,
+                                       java.util.function.DoubleToIntFunction color) {
+        int s = scale();
+        int X = (int) Math.round(x * s), Y = (int) Math.round(y * s), W = (int) Math.round(w * s), H = (int) Math.round(h * s);
+        int R = (int) Math.min(Math.round(radius * s), Math.min(W, H) / 2);
+        if (W <= 0 || H <= 0) return;
+        begin(g, s);
+        for (int i = 0; i < W; i++) {
+            int c = f(color.applyAsInt((i + 0.5) / W));
+            double in = inset(Math.min(i, W - 1 - i), R);
+            int full = (int) Math.ceil(in);
+            float edge = (float) (full - in);
+            g.fill(X + i, Y + full, X + i + 1, Y + H - full, c);
+            if (full > 0 && edge > 0.05f) {
+                g.fill(X + i, Y + full - 1, X + i + 1, Y + full, a(c, edge));
+                g.fill(X + i, Y + H - full, X + i + 1, Y + H - full + 1, a(c, edge));
+            }
+        }
+        end(g);
+    }
+
     /** A 1-physical-pixel rounded outline. */
     public static void roundBorder(GuiGraphicsExtractor g, double x, double y, double w, double h, double radius, int color) {
         int s = scale();

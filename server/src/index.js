@@ -9,7 +9,20 @@ export class LiveBoard extends DurableObject {
     this.hub = new Hub({ storage: ctx.storage, env, mojangKeys: MOJANG_KEYS });
   }
 
-  async handle(ip, path, body) { return this.hub.handle(ip, path, body); }
+  async handle(ip, path, body) {
+    const out = await this.hub.handle(ip, path, body);
+    this.stay();
+    return out;
+  }
+
+  /**
+   * Cloudflare drops an idle object's memory after 10 seconds, and the live list is only in memory while reports come
+   * every 15. A pending timer keeps it, so there's one for as long as someone's entry or sign-in could still count.
+   */
+  stay() {
+    clearTimeout(this.awake);
+    if (this.hub.remembers()) this.awake = setTimeout(() => {}, 60_000);
+  }
 
   async tick() { await this.hub.tick(); }
 }

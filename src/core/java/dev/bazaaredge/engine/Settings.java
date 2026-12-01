@@ -51,6 +51,13 @@ public final class Settings {
     /** Offer risky high-reward flips as a yes/no card instead of hiding them. */
     public boolean riskyOffers = true;
 
+    /** Don't buy an item whose buy and sell prices have both been dropping (and cancel buy orders for it). */
+    public boolean skipFalling = true;
+    /** Most of your coins (purse and open orders) to put in one item, in percent. 0 = no cap. */
+    public double itemCapPercent = 0;
+    /** The same in coins, worked out before each plan. */
+    public transient double itemCapCoins = Double.MAX_VALUE;
+
     private double modeMul(double safe, double balanced, double aggressive) {
         return switch (riskMode == null ? "balanced" : riskMode) {
             case "safe" -> safe;

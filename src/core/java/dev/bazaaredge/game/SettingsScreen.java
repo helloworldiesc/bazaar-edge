@@ -155,9 +155,19 @@ public final class SettingsScreen extends Screen {
                     Poller.replan();
                 }));
                 y += ROW;
-                addRenderableWidget(toggle(colX, y, 280, "NPC flips (sell to a shop when it pays more)", () -> es.npcFlips, v -> { es.npcFlips = v; Poller.replan(); }));
+                addRenderableWidget(toggle(colX, y, 136, "NPC flips", () -> es.npcFlips, v -> { es.npcFlips = v; Poller.replan(); }));
+                addRenderableWidget(toggle(colX + 144, y, 136, "Limit saver", () -> p.limitSaver, v -> { p.limitSaver = v; Poller.replan(); }));
                 y += ROW;
-                addRenderableWidget(toggle(colX, y, 280, "Limit saver (smaller slow buy orders)", () -> p.limitSaver, v -> { p.limitSaver = v; Poller.replan(); }));
+                addRenderableWidget(toggle(colX, y, 136, "Ask before losses", () -> p.lossGuard, v -> { p.lossGuard = v; Poller.replan(); }));
+                addRenderableWidget(toggle(colX + 144, y, 136, "Skip falling", () -> es.skipFalling, v -> { es.skipFalling = v; Poller.replan(); }));
+                y += ROW;
+                addRenderableWidget(cycle(colX, y, 280, () -> "Most in one item: " + (es.itemCapPercent <= 0 ? "No cap" : Math.round(es.itemCapPercent) + "% of your coins"), () -> {
+                    double[] steps = {0, 30, 20, 15, 10, 5};
+                    int i = 0;
+                    while (i < steps.length - 1 && steps[i] != es.itemCapPercent) i++;
+                    es.itemCapPercent = steps[(i + 1) % steps.length];
+                    Poller.replan();
+                }));
                 y += ROW;
                 addRenderableWidget(Button.builder(Component.literal("-"), b -> slots(-1)).bounds(colX, y, 20, 20).build());
                 slotButton = Button.builder(Component.literal(slotText()), b -> {}).bounds(colX + 22, y, 236, 20).build();

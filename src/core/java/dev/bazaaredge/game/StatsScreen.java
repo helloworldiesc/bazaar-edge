@@ -99,13 +99,6 @@ public final class StatsScreen extends Screen {
         Theme.grad(g, font, "BAZAAR EDGE  STATS", cx, ty, Theme.titleStops(), 5200, 1f, true, 0);
         int bw = Theme.w(font, "Close") + 8;
         Overlay.button(g, font, x + w - 8 - bw, ty - 2, bw, lh + 2, "Close", t.grey(), mx, my, this::onClose);
-        if (tab == 0 && FlexScreen.sessionWorthIt()) {
-            int lw = Theme.w(font, "Share session") + 8;
-            Overlay.button(g, font, x + w - 8 - bw - 4 - lw, ty - 2, lw, lh + 2, "Share session", t.accent(), mx, my, () -> {
-                FlexScreen f = FlexScreen.session(this);
-                if (f != null) minecraft.gui.setScreen(f);
-            });
-        }
         if (tab == 1) {
             String lbl = earnersSession ? "This session" : "All time";
             int lw = Theme.w(font, lbl) + 8;
@@ -173,7 +166,7 @@ public final class StatsScreen extends Screen {
             case 1 -> lh + 8;
             case 2 -> lh * 2 + 6;
             case 3 -> lh + 1;
-            case 4, 5 -> lh + 9;
+            case 4, 5, 6 -> lh + 9;
             default -> lh + 3;
         };
     }
@@ -193,6 +186,16 @@ public final class StatsScreen extends Screen {
                 Theme.txt(g, font, Theme.fit(font, row.mid(), inner - vw - 10), cx + vw + 10, ry + 3 + lh, t.grey(), false);
             }
             case 3 -> Theme.txt(g, font, Theme.fit(font, row.left(), inner), cx, ry, t.grey(), false);
+            case 6 -> {
+                if (ry < top || ry + rh > bottom) return;
+                boolean session = FlexScreen.sessionWorthIt(), all = FlexScreen.allTimeWorthIt();
+                int bw = session && all ? (inner - 4) / 2 : inner, bx = cx;
+                if (session) {
+                    Overlay.button(g, font, bx, ry + 3, bw, lh + 3, "Share session", t.accent(), mx, my, () -> share(FlexScreen.session(this)));
+                    bx += bw + 4;
+                }
+                if (all) Overlay.button(g, font, bx, ry + 3, bw, lh + 3, "Share all time", t.accent(), mx, my, () -> share(FlexScreen.allTime(this)));
+            }
             case 5 -> {
                 if (ry < top || ry + rh > bottom) return;
                 boolean on = Store.prefs.leaderboard;
@@ -234,6 +237,8 @@ public final class StatsScreen extends Screen {
 
     // ------------------------------------------------------------------ tabs
 
+    private void share(FlexScreen f) { if (f != null) minecraft.gui.setScreen(f); }
+
     private List<Row> overview(Theme t) {
         List<Row> rows = new ArrayList<>();
         Tracker.Book b = Tracker.book();
@@ -241,6 +246,7 @@ public final class StatsScreen extends Screen {
         int flips = Tracker.sessionFlips();
         double[] f = Tracker.sessionFlow();
         rows.add(Row.big("FLIP PROFIT THIS SESSION", "Sold for, minus what those items cost, after tax", Overlay.signed(sp), sp < 0));
+        if (FlexScreen.sessionWorthIt() || FlexScreen.allTimeWorthIt()) rows.add(new Row(6, "", "", "", 0, 0, 0, null));
         rows.add(Row.of("All time", b.flips + " flips", Overlay.signed(all), money(t, all)));
         double recent = Tracker.recentPerHour();
         rows.add(Row.of("Per hour", "last hour of sales", Double.isNaN(recent) ? "-" : Overlay.signed(recent) + "/h", Double.isNaN(recent) ? t.grey() : money(t, recent)));

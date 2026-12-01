@@ -85,6 +85,9 @@ public final class Poller {
 
     private static void plan(Market m) {
         Store.settings.npcCoinsLeftToday = dev.bazaaredge.game.Limit.npcLeft();
+        double cap = Store.settings.itemCapPercent;
+        Store.settings.itemCapCoins = cap <= 0 ? Double.MAX_VALUE
+                : cap / 100 * (Math.max(0, Store.settings.purse) + dev.bazaaredge.game.Profit.inOrders());
         Finder f = new Finder(Store.settings, m, Store.history, items, Tracker.LEARNED);
         int free = Math.max(0, Store.settings.orderSlots - slotsUsed);
         // slots, not coins, are the limit: don't spend one of the last few on a small order. A quarter of an even share
@@ -168,11 +171,14 @@ public final class Poller {
     }
 
     /** The live flip for one item, if the engine still likes it. */
-    public static Flip liveFlip(String id) {
+    public static Flip liveFlip(String id) { return liveFlip(id, 0); }
+
+    /** The same for an order that's already up: {@code inOrder} coins are in it, so they count as yours to spend on it. */
+    public static Flip liveFlip(String id, double inOrder) {
         Snapshot s = snapshot;
         if (s == null || id == null) return null;
         Market.Product p = s.market().products.get(id);
         if (p == null) return null;
-        return s.finder().bestFlip(p, Math.max(Store.settings.purse, 1));
+        return s.finder().bestFlip(p, Math.max(Store.settings.purse + inOrder, 1));
     }
 }

@@ -156,19 +156,23 @@ test('anonymous stays anonymous and is never credited by name', async () => {
 
 test('tick: counter, leaderboard and notes, each only when they change', async () => {
   const x = make(), p = await pass(x);
-  x.reply((url) => (url === 'https://n/notes' ? { status: 200, body: '# Notes\n\n## 29 Nov: Live flippers\n- one\n- two\n\n## Older\n- x\n' } : { status: 200, body: { id: 'm7' } }));
+  let shown = 'Live flippers: soon';
+  x.reply((url, o) => (url.includes('/channels/9') ? { status: 200, body: { name: (shown = o.body ? JSON.parse(o.body).name : shown) } } : url === 'https://n/notes' ? { status: 200, body: '# Notes\n\n## 29 Nov: Live flippers\n- one\n- two\n\n## Older\n- x\n' } : { status: 200, body: { id: 'm7' } }));
   await x.hub.handle('ip', '/live', rep(p, { profit: 1.5e6, flips: 1 }));
   await x.hub.tick();
   const by = (u) => x.seen.filter((s) => s.url.includes(u));
-  assert.equal(by('/channels/9')[0].body.name, '🟢│Live flippers: 1');
-  assert.equal(by('/channels/9')[0].auth, 'Bot bt');
+  assert.deepEqual(by('/channels/9').map((s) => [s.method, s.body?.name, s.auth]), [['GET', undefined, 'Bot bt'], ['PATCH', '🟢│Live flippers: 1', 'Bot bt']]);
   assert.equal(by('/w/2/tok')[0].method, 'POST');
   assert.match(by('/w/2/tok')[0].body.embeds[0].fields[0].value, /\*\*1\.\*\* Some\\_Player {2}\+1\.50m {2}\(1 flip\)/);
   assert.equal(by('/w/3/tok')[0].body.embeds[0].title, '29 Nov: Live flippers');
   assert.equal(by('/w/3/tok')[0].body.embeds[0].description, '- one\n- two');
   x.seen.length = 0;
   await x.hub.tick();
-  assert.deepEqual(x.seen.map((s) => s.url), ['https://n/notes']);
+  assert.deepEqual(x.seen.map((s) => s.url), ['https://discord.com/api/v10/channels/9', 'https://n/notes']); // looked, changed nothing
+  // the counter was renamed by hand, or a rename got lost: the next run puts it right
+  shown = '🟢│Live flippers: 0';
+  await x.hub.tick();
+  assert.equal(shown, '🟢│Live flippers: 1');
   await x.hub.handle('ip', '/live', rep(p, { profit: 2.5e6, flips: 2 }));
   await x.hub.tick();
   assert.equal(by('/w/2/tok')[0].method, 'PATCH');
@@ -179,6 +183,34 @@ test('tick: counter, leaderboard and notes, each only when they change', async (
   await x.hub.handle('ip', '/live', rep(p, { profit: 3.5e6, flips: 3 }));
   await x.hub.tick();
   assert.deepEqual(by('/w/2/tok').map((s) => s.method), ['PATCH', 'POST']);
+});
+
+test('only a live flipper or an open sign-in has to stay in memory', async () => {
+  const x = make();
+  assert.equal(x.hub.remembers(), false);
+  await x.hub.handle('ip', '/live', null);
+  assert.equal(x.hub.remembers(), false); // only looking
+  await x.hub.handle('ip', '/live', rep(null));
+  assert.equal(x.hub.remembers(), true);
+  x.wait(46_000);
+  await x.hub.handle('ip', '/live', null);
+  assert.equal(x.hub.remembers(), false);
+  await x.hub.handle('ip', '/challenge', {});
+  assert.equal(x.hub.remembers(), true);
+});
+
+test('all-time stats: posted with the best flip and top earner, nothing odd gets in', async () => {
+  const x = make(), p = await pass(x);
+  const flex = (o) => x.hub.handle('ip', '/flex', { pass: p, kind: 'alltime', profit: 4.79e8, flips: 525, ...o });
+  assert.equal((await flex({ bestItem: '@everyone', best: 5 }))[0], 400);
+  assert.equal((await flex({ bestItem: 'Looting VII' }))[0], 400); // a name without its coins
+  assert.equal((await flex({ flips: 0 }))[0], 400);
+  assert.equal((await flex({ bestItem: 'Looting VII', best: 2.26e7, topItem: "Bobbin' Time III", top: 6.1e7 }))[0], 200);
+  const e = x.seen.find((s) => s.url.includes('/w/1/tok')).body.embeds[0];
+  assert.equal(e.title, '+479.0m all time');
+  assert.deepEqual(e.fields.map((f) => f.value), ['525', '+22.60m (Looting VII)', "+61.00m (Bobbin' Time III)"]);
+  x.wait(120_000);
+  assert.equal((await flex({}))[0], 200); // without either
 });
 
 test('nothing configured: nothing is sent', async () => {

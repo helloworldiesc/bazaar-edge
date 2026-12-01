@@ -91,33 +91,54 @@ public final class Overlay {
         if (menu.kind == Menu.Kind.ORDERS) claimBubbles(g, font, screen, left, top);
 
         begin(screen);
-        int spaceLeft = left - 10, spaceRight = screen.width - (left + imageW) - 10;
-        boolean useLeft = switch (Store.prefs.dock) {
-            case "left" -> spaceLeft >= MIN_PANEL || spaceRight < MIN_PANEL;
-            case "right" -> spaceRight < MIN_PANEL && spaceLeft >= MIN_PANEL;
-            default -> spaceLeft >= MIN_PANEL;
-        };
-        boolean panelShown = false;
+        boolean useLeft = panelLeft(left, imageW, screen.width), panelShown = false;
         if (Store.prefs.panel) {
-            int maxW = switch (String.valueOf(Store.prefs.panelWidth)) { case "narrow" -> 160; case "wide" -> 240; default -> MAX_PANEL; };
-            besideMenu = true;
-            try {
-                if (useLeft && spaceLeft >= MIN_PANEL) {
-                    int w = Math.min(maxW, spaceLeft);
-                    panel(g, font, left - 6 - w, w, top, screen.height, step, mouseX, mouseY);
-                    panelShown = true;
-                } else if (spaceRight >= MIN_PANEL) {
-                    int w = Math.min(maxW, spaceRight);
-                    panel(g, font, left + imageW + 6, w, top, screen.height, step, mouseX, mouseY);
-                    panelShown = true;
-                } else compact(g, font, screen.width, top, step);
-            } finally { besideMenu = false; }
+            panelShown = placePanel(g, font, left, top, imageW, screen.width, screen.height, step, mouseX, mouseY);
+            if (!panelShown) compact(g, font, screen.width, top, step);
         }
         if (Store.prefs.callout && step.slotIndex() >= 0 && stepIsForThisMenu) {
             boolean calloutRight = !panelShown || useLeft;
             callout(g, font, screen, left, top, imageW, step, calloutRight);
         }
     }
+
+    /** Whether the panel goes left of the menu: where you dragged it, or by the dock setting. */
+    private static boolean panelLeft(int left, int imageW, int sw) {
+        int spaceLeft = left - 10, spaceRight = sw - (left + imageW) - 10;
+        if (Store.prefs.panelX >= 0) return Store.prefs.panelX < 0.5 ? spaceLeft >= MIN_PANEL || spaceRight < MIN_PANEL : spaceRight < MIN_PANEL && spaceLeft >= MIN_PANEL;
+        return switch (Store.prefs.dock) {
+            case "left" -> spaceLeft >= MIN_PANEL || spaceRight < MIN_PANEL;
+            case "right" -> spaceRight < MIN_PANEL && spaceLeft >= MIN_PANEL;
+            default -> spaceLeft >= MIN_PANEL;
+        };
+    }
+
+    /** The panel beside a menu, never over it. False when neither side has room. */
+    private static boolean placePanel(GuiGraphicsExtractor g, Font font, int left, int top, int imageW, int sw, int sh, Guide.Step step, int mx, int my) {
+        int spaceLeft = left - 10, spaceRight = sw - (left + imageW) - 10;
+        boolean useLeft = panelLeft(left, imageW, sw);
+        int space = useLeft ? spaceLeft : spaceRight;
+        if (space < MIN_PANEL) return false;
+        int maxW = switch (String.valueOf(Store.prefs.panelWidth)) { case "narrow" -> 160; case "wide" -> 240; default -> MAX_PANEL; };
+        int w = Math.min(maxW, space);
+        int lo = useLeft ? 4 : left + imageW + 6, hi = useLeft ? left - 6 - w : sw - 4 - w;
+        int x = Store.prefs.panelX < 0 ? (useLeft ? hi : lo) : Math.max(lo, Math.min(hi, (int) Math.round(Store.prefs.panelX * (sw - w))));
+        besideMenu = true;
+        try { panel(g, font, x, w, top, sh, step, mx, my); } finally { besideMenu = false; }
+        return true;
+    }
+
+    /** For the HUD mover: the panel as it would sit beside a menu here. Its buttons don't work there. */
+    static void previewPanel(GuiGraphicsExtractor g, int left, int top, int imageW, int imageH, int sw, int sh) {
+        areaX = left; areaY = top; areaW = imageW; areaH = imageH;
+        panelRect = new int[]{0, 0, 0, 0};
+        Guide.Step step = Guide.last();
+        if (step != null) placePanel(g, Minecraft.getInstance().font, left, top, imageW, sw, sh, step, -1, -1);
+        begin(null);
+    }
+
+    /** Where the panel, inventory card and sign helper were last drawn (x, y, w, h). */
+    static int[] panelRect = {0, 0, 0, 0}, cardRect = {0, 0, 0, 0}, signRect = {0, 0, 0, 0};
 
     // the highlight and its callout glide between positions on springs
     private static final Glow.Spring HL_X = new Glow.Spring(), HL_Y = new Glow.Spring(), CO_X = new Glow.Spring(), CO_Y = new Glow.Spring();
@@ -296,12 +317,16 @@ public final class Overlay {
             case "elaborate" -> List.of("header", "hero", "tiles", "meters", "graph", "next", "risky", "plan", "stats");
             default -> List.of("header", "hero", "tiles", "meters", "graph", "next", "risky", "plan");
         });
+        if (!LossGuard.asking().isEmpty() || !LossGuard.holding().isEmpty()) order.add(order.indexOf("next") + 1, "loss");
+        if (!order.contains("hero")) order.add("cashout"); // normally a button beside the profit; on its own when that isn't shown
         if (order.contains("tiles") && Flippers.on() && Store.prefs.flippersPanel) order.add(order.indexOf("graph") + 1, "flippers");
         if (theme.nextFirst() && order.contains("header")) {
+            boolean loss = order.remove("loss");
             order.remove("next");
             order.remove("risky");
             int at = order.indexOf("header") + 1;
             order.add(at, "risky");
+            if (loss) order.add(at, "loss");
             order.add(at, "next");
         }
 
@@ -342,6 +367,19 @@ public final class Overlay {
             for (int i = 0; i < Math.min(elaborate ? 4 : 2, risky.warnings().size()); i++) riskLines.addAll(wrap(font, risky.warnings().get(i), inner - 10));
         }
         int riskH = risky == null ? 0 : 5 + lh + riskLines.size() * lh + 3 + lh + 4 + 4;
+        // losses: the one to answer, then what you chose to hold
+        List<LossGuard.Loss> lossAsk = LossGuard.asking(), lossHeld = LossGuard.holding();
+        List<FormattedCharSequence> lossLines = new ArrayList<>();
+        if (!lossAsk.isEmpty()) {
+            LossGuard.Loss l = lossAsk.get(0);
+            lossLines.addAll(wrap(font, l.qty() + "x " + l.name() + "  " + l.amount(), inner - 14));
+            lossLines.addAll(wrap(font, "Cost " + Text.price(l.cost()) + ", brings " + Text.price(l.net()) + " after tax", inner - 14));
+            if (lossAsk.size() > 1) lossLines.addAll(wrap(font, "+" + (lossAsk.size() - 1) + " more to answer after this", inner - 14));
+        }
+        int heldShown = Math.min(3, lossHeld.size()), heldRow = lh + 4;
+        int lossAskH = lossAsk.isEmpty() ? 0 : 5 + lh + lossLines.size() * lh + 3 + lh + 3 + 5;
+        int lossH = lossAskH + (lossAskH > 0 && heldShown > 0 ? 4 : 0) + heldShown * heldRow + (lossHeld.size() > heldShown ? lh : 0);
+        int cashH = lh + 3;
         int heroH = font.lineHeight * 2 + 3, tileH = lh * 2 + 6, meterH = lh + 6 + lh + 1;
         List<String> stats = new ArrayList<>();
         if (elaborate) {
@@ -359,6 +397,8 @@ public final class Overlay {
             case "flippers" -> lh + GAP;
             case "next" -> nextH + GAP;
             case "risky" -> risky == null ? 0 : riskH + GAP;
+            case "loss" -> lossH + GAP;
+            case "cashout" -> cashH + GAP;
             case "plan" -> lh;
             case "stats" -> stats.size() * lh + GAP;
             default -> 0;
@@ -379,6 +419,8 @@ public final class Overlay {
             case "flippers" -> lh;
             case "next" -> nextH;
             case "risky" -> risky == null ? 0 : riskH;
+            case "loss" -> lossH;
+            case "cashout" -> cashH;
             case "plan" -> lh;
             case "stats" -> stats.size() * lh;
             default -> 0;
@@ -414,7 +456,9 @@ public final class Overlay {
             if (al.equals("middle")) yWanted = (int) Math.round(areaY + areaH / 2 - h / 2.0);
             else if (al.equals("bottom")) yWanted = (int) Math.round(areaY + areaH - h);
         }
+        if (besideMenu && Store.prefs.panelY >= 0) yWanted = 4 + (int) Math.round(Store.prefs.panelY * Math.max(0, screenH - 8 - h));
         int y = Math.max(4, Math.min(yWanted, screenH - 4 - h));
+        panelRect = new int[]{x, y, w, h};
 
         // the opening animation: fades, a rise, a zoom, an unroll, or sections one after another (cascade)
         float e = ent.equals("none") || ent.equals("slide") || ent.equals("cascade") ? 1f
@@ -494,11 +538,20 @@ public final class Overlay {
                     }
                     double recent = Tracker.recentPerHour(); // the last hour of sales, not the whole session
                     String rate = Double.isNaN(recent) ? "this session" : signed(recent) + "/h";
-                    if (heroW + 8 + Theme.w(font, rate) <= inner) {
-                        Theme.txt(g, font, "FLIP PROFIT", cx + heroW + 8, ty + 1, DIM, false);
+                    // the cash out button on the right, two lines tall so there's room for the labels
+                    boolean out = CashOut.on();
+                    int cw = Math.max(Theme.w(font, "Cash"), Math.max(Theme.w(font, "out"), Theme.w(font, "Stop"))) + 12;
+                    int cbx = cx + inner - cw, cbh = lh * 2 + 2, cby = ty + (heroH - cbh) / 2;
+                    boolean onCash = mx >= cbx && mx < cbx + cw && my >= cby && my < cby + cbh;
+                    goldButton(g, font, cbx, cby, cw, cbh, out ? List.of("Stop") : List.of("Cash", "out"), mx, my, CashOut::toggle);
+                    int room = cbx - 6 - (cx + heroW + 8);
+                    String lab = null;
+                    for (String l : out ? new String[]{"CASHING OUT", "CASHING"} : new String[]{"FLIP PROFIT", "PROFIT"}) if (Theme.w(font, l) <= room) { lab = l; break; }
+                    if (lab != null) Theme.txt(g, font, lab, cx + heroW + 8, ty + 1, out ? WARN : DIM, false);
+                    if (Theme.w(font, rate) <= room)
                         Theme.txt(g, font, rate, cx + heroW + 8, ty + lh + 1, Double.isNaN(recent) ? GREY : recent >= 0 ? GOOD : BAD, false);
-                    }
-                    if (mx >= cx && mx < cx + inner && my >= ty && my < ty + heroH) tooltip = heroTip();
+                    if (onCash) tooltip = cashTip();
+                    else if (mx >= cx && mx < cx + inner && my >= ty && my < ty + heroH) tooltip = heroTip();
                     ty += heroH + G;
                 }
                 case "tiles" -> {
@@ -540,6 +593,45 @@ public final class Overlay {
                     button(g, font, cx + 7, ry, bw, bh, "Take it", GOOD, mx, my, () -> Guide.acceptRisky(rid));
                     button(g, font, cx + 7 + bw + 6, ry, bw, bh, "No", BAD, mx, my, () -> Guide.declineRisky(rid));
                     ty += riskH + G;
+                }
+                case "loss" -> {
+                    if (lossAskH > 0) {
+                        final LossGuard.Loss l = lossAsk.get(0);
+                        Hd.roundRect(g, cx, ty, inner, lossAskH, RADIUS - 1, INSET);
+                        Hd.roundBorder(g, cx, ty, inner, lossAskH, RADIUS - 1, (BAD & 0xFFFFFF) | 0x90000000);
+                        int ly = ty + 5;
+                        Theme.grad(g, font, "SELL AT A LOSS?", cx + 7, ly, Theme.loss(), 3000, 1f, false, 0);
+                        ly += lh;
+                        for (int i = 0; i < lossLines.size(); i++) { Theme.txt(g, font, lossLines.get(i), cx + 7, ly, i == 0 ? WHITE : GREY, false); ly += lh; }
+                        ly += 3;
+                        int bw = (inner - 14 - 6) / 2, bh = lh + 3;
+                        button(g, font, cx + 7, ly, bw, bh, "Sell", BAD, mx, my, () -> LossGuard.choose(l, true));
+                        button(g, font, cx + 7 + bw + 6, ly, bw, bh, "Hold", GOOD, mx, my, () -> LossGuard.choose(l, false));
+                        ty += lossAskH;
+                        if (heldShown > 0) ty += 4;
+                    }
+                    for (int i = 0; i < heldShown; i++) {
+                        final LossGuard.Loss l = lossHeld.get(i);
+                        int bw = Theme.w(font, "Sell") + 8;
+                        button(g, font, cx + inner - bw, ty, bw, lh + 2, "Sell", GREY, mx, my, () -> LossGuard.choose(l, true));
+                        String amt = l.amount();
+                        int aw = Theme.w(font, amt);
+                        Theme.txt(g, font, amt, cx + inner - bw - 6 - aw, ty + 2, BAD, false);
+                        Theme.txt(g, font, Theme.fit(font, "Holding " + l.qty() + "x " + l.name(), inner - bw - 12 - aw), cx, ty + 2, GREY, false);
+                        ty += heldRow;
+                    }
+                    if (lossHeld.size() > heldShown) { Theme.txt(g, font, "+" + (lossHeld.size() - heldShown) + " more held", cx, ty, DIM, false); ty += lh; }
+                    ty += G;
+                }
+                case "cashout" -> {
+                    boolean out = CashOut.on();
+                    if (out) {
+                        int bw = Theme.w(font, "Stop") + 14;
+                        Theme.grad(g, font, "CASHING OUT", cx, ty + 2, new int[]{WARN, Glow.mix(WARN, 0xFFFFFFFF, 0.4f), WARN}, 3000, 1f, false, 0);
+                        goldButton(g, font, cx + inner - bw, ty, bw, lh + 3, List.of("Stop"), mx, my, CashOut::stop);
+                    } else goldButton(g, font, cx, ty, inner, lh + 3, List.of("Cash out"), mx, my, CashOut::start);
+                    if (mx >= cx && mx < cx + inner && my >= ty && my < ty + cashH) tooltip = cashTip();
+                    ty += cashH + G;
                 }
                 case "plan" -> {
                     Theme.txt(g, font, "PLAN", cx, ty, DIM, false);
@@ -744,6 +836,33 @@ public final class Overlay {
         return t;
     }
 
+    /** A button of polished gold: the metal's light and dark drift across it, with a bright glint passing now and then. */
+    private static void goldButton(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, List<String> lines, int mx, int my, Runnable action) {
+        boolean hover = mx >= x && mx < x + w && my >= y && my < y + h, moving = Glow.animations();
+        long now = System.currentTimeMillis();
+        double drift = moving ? (now % 4200) / 4200.0 : 0.15, glint = moving ? (now % 2800) / 2800.0 * 2.6 - 0.8 : -1;
+        if (!Theme.current().flat()) Hd.glow(g, x, y, w, h, 4, 3, 0xFFC94A, (int) ((hover ? 0x50 : 0x2C) + Glow.pulse(2400) * 0x1C));
+        Hd.roundRectAcross(g, x, y, w, h, 3, k -> {
+            float wave = (float) (0.5 + 0.5 * Math.sin((k - drift) * Math.PI * 2));
+            int c = Glow.mix(0xFFC48A1E, 0xFFF6CF63, wave);
+            float shine = (float) Math.max(0, 1 - Math.abs(k - glint) / 0.22);
+            c = Glow.mix(c, 0xFFFFF6D2, shine * shine * 0.9f);
+            return hover ? Glow.mix(c, 0xFFFFFFFF, 0.18f) : c;
+        });
+        Hd.roundRect(g, x, y, w, h, 3, 0x38FFFFFF, 0x28402000); // lit from above
+        Hd.roundBorder(g, x, y, w, h, 3, hover ? 0xFFFFF3C4 : 0xC0FFE9A0);
+        int lh = font.lineHeight + 1, ty = y + (h - lines.size() * lh) / 2 + 1;
+        for (String l : lines) { Theme.txt(g, font, l, x + (w - Theme.w(font, l)) / 2, ty, 0xFF3A2403, false); ty += lh; }
+        buttons.add(new Btn(x, y, w, h, action));
+    }
+
+    private static List<String> cashTip() {
+        if (CashOut.on()) return List.of("Selling everything, buying nothing", "Stop: buy again");
+        double[] buys = CashOut.openBuys();
+        return List.of("Stops buying: cancel your buy orders,", "list what you hold, sell until it's gone",
+                (int) buys[0] + (buys[0] == 1 ? " buy order" : " buy orders") + " open, " + Text.coins(buys[1]));
+    }
+
     static void button(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, String label, int color, int mx, int my, Runnable action) {
         boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
         Hd.roundRect(g, x, y, w, h, 3, (color & 0xFFFFFF) | (hover ? 0x48000000 : 0x24000000));
@@ -783,6 +902,9 @@ public final class Overlay {
         int c;
         String t;
         if (h.startsWith("claim")) { t = "CLAIM"; c = GOOD; }
+        else if (h.startsWith("sells at a loss")) { t = "LOSS"; c = BAD; }
+        else if (h.startsWith("cashed out")) { t = "DONE"; c = GOOD; }
+        else if (h.startsWith("go back")) { t = "BACK"; c = ACCENT; }
         else if (h.startsWith("undercut") || h.startsWith("matched") || h.startsWith("cancel") || h.startsWith("wrong") || h.contains("stash")) { t = "FIX"; c = WARN; }
         else if (h.startsWith("exit")) { t = "EXIT"; c = ACCENT; }
         else if (h.startsWith("holding your click")) { t = "HELD"; c = GOOD; }
@@ -1149,15 +1271,26 @@ public final class Overlay {
 
     /** The "Bazaar Edge" button above your inventory; returns its box so clicks can be checked. */
     public static int[] inventoryButton(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int mx, int my) {
+        ContainerScreenAccessor acc = (ContainerScreenAccessor) screen;
+        return card(g, screen, acc.bazaaredge$leftPos(), acc.bazaaredge$topPos(), acc.bazaaredge$imageWidth(), mx, my);
+    }
+
+    /** The card beside an inventory at this spot; {@code screen} is the one it's drawn on. */
+    static int[] card(GuiGraphicsExtractor g, net.minecraft.client.gui.screens.Screen screen, int left, int top, int imageW, int mx, int my) {
         applyTheme();
         Font font = Minecraft.getInstance().font;
-        ContainerScreenAccessor acc = (ContainerScreenAccessor) screen;
         int lh = font.lineHeight + 1;
-        int left = acc.bazaaredge$leftPos(), top = acc.bazaaredge$topPos(), imageW = acc.bazaaredge$imageWidth();
         int spaceRight = screen.width - (left + imageW) - 8, spaceLeft = left - 8;
-        int w = Math.min(120, Math.max(spaceRight, spaceLeft));
-        if (w < 70) return new int[]{0, 0, 0, 0};
-        int x = spaceRight >= 70 ? left + imageW + 4 : left - 4 - w;
+        boolean movedX = Store.prefs.cardX >= 0;
+        boolean onRight = movedX ? (Store.prefs.cardX >= 0.5 ? spaceRight >= 70 : spaceLeft < 70) : spaceRight >= 70;
+        int w = Math.min(120, movedX ? (onRight ? spaceRight : spaceLeft) : Math.max(spaceRight, spaceLeft));
+        cardRect = new int[]{0, 0, 0, 0};
+        if (w < 70) return cardRect;
+        int x = onRight ? left + imageW + 4 : left - 4 - w;
+        if (movedX) {
+            int lo = onRight ? left + imageW + 4 : 4, hi = onRight ? screen.width - 4 - w : left - 4 - w;
+            x = Math.max(lo, Math.min(Math.max(lo, hi), (int) Math.round(Store.prefs.cardX * (screen.width - w))));
+        }
 
         // what the card says: a few numbers and, during a session, the next step
         List<String[]> rowsTxt = new ArrayList<>();
@@ -1176,7 +1309,9 @@ public final class Overlay {
         if (Session.active() && step != null) next = wrap(font, step.headline(), w - 12);
         String footer = Session.active() ? "Click: dashboard" : "/flip to start";
         int h = PAD + lh + 3 + rowsTxt.size() * lh + (next.isEmpty() ? 0 : 3 + next.size() * lh) + 3 + lh + PAD - 2;
-        int y = top;
+        int y = Store.prefs.cardY < 0 ? top : 4 + (int) Math.round(Store.prefs.cardY * Math.max(0, screen.height - 8 - h));
+        y = Math.max(4, Math.min(y, screen.height - 4 - h));
+        cardRect = new int[]{x, y, w, h};
         boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
 
         g.nextStratum();
@@ -1244,17 +1379,28 @@ public final class Overlay {
         else if (want.startsWith(typed)) { status = "Keep going: " + want.substring(typed.length()); color = GREY; }
         else { status = "Wrong. Should be " + want + ". Clear and paste again"; color = BAD; }
 
+        signBox(g, font, screen.width, screen.height, want, SignHelper.label() == null ? "value" : SignHelper.label(), status, color);
+    }
+
+    /** The sign helper's box; the HUD mover draws a sample of it. */
+    static void signBox(GuiGraphicsExtractor g, Font font, int sw, int sh, String want, String what, String status, int color) {
         g.nextStratum();
-        String label = (SignHelper.label() == null ? "value" : SignHelper.label()).toUpperCase();
+        String label = what.toUpperCase();
         int big = Theme.w(font, want) * 2;
-        int w = Math.min(screen.width - 8, Math.max(Math.max(Theme.w(font, label), Theme.w(font, status)), big) + PAD * 2 + 12);
+        int w = Math.min(sw - 8, Math.max(Math.max(Theme.w(font, label), Theme.w(font, status)), big) + PAD * 2 + 12);
         int h = PAD * 2 + font.lineHeight * 4 + 6;
-        int x = (screen.width - w) / 2, y = 6;
+        int x = (sw - w) / 2, y = 6;
+        if (Store.prefs.signX >= 0) x = (int) Math.round(Store.prefs.signX * sw - w / 2.0);
+        if (Store.prefs.signY >= 0) y = (int) Math.round(Store.prefs.signY * (sh - h));
+        x = Math.max(4, Math.min(sw - 4 - w, x));
+        y = Math.max(4, Math.min(sh - 4 - h, y));
+        signRect = new int[]{x, y, w, h};
+        int mid = x + w / 2;
         panelBox(g, x, y, w, h);
         if (color == GOOD) g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, GOOD);
-        Theme.ctxt(g, font, label, screen.width / 2, y + PAD, DIM);
-        Theme.fancy(g, font, want, screen.width / 2f - big / 2f, y + PAD + font.lineHeight + 2, WHITE, ACCENT, 2f);
-        Theme.ctxt(g, font, status, screen.width / 2, y + PAD + font.lineHeight * 3 + 4, color);
+        Theme.ctxt(g, font, label, mid, y + PAD, DIM);
+        Theme.fancy(g, font, want, mid - big / 2f, y + PAD + font.lineHeight + 2, WHITE, ACCENT, 2f);
+        Theme.ctxt(g, font, status, mid, y + PAD + font.lineHeight * 3 + 4, color);
     }
 
     // ------------------------------------------------------------------ helpers

@@ -67,8 +67,23 @@ public final class Stock {
         return found != null ? found : name;
     }
 
-    /** Bazaar items in your inventory (hotbar excluded), most valuable first. */
+    private static List<Item> scanned = List.of();
+    private static Object scannedFor;
+    private static int scannedTick = -1;
+
+    /** Bazaar items in your inventory (hotbar excluded), most valuable first. Read once per game tick. */
     public static List<Item> scan() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return List.of();
+        if (scannedFor != mc.player || scannedTick != mc.player.tickCount) {
+            scanned = read();
+            scannedFor = mc.player;
+            scannedTick = mc.player.tickCount;
+        }
+        return scanned;
+    }
+
+    private static List<Item> read() {
         Minecraft mc = Minecraft.getInstance();
         Poller.Snapshot snap = Poller.snapshot();
         List<Item> out = new ArrayList<>();

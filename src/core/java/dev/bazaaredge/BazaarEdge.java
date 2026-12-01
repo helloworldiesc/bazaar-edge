@@ -98,6 +98,7 @@ public class BazaarEdge implements Hooks {
         if (flipQueued && mc.gui.screen() == null) { flipQueued = false; flip(); }
         if (Session.active() && mc.gui.screen() == null && tick % 10 == 0) Guide.update(null);
         Profit.tick();
+        if (tick % 20 == 10) dev.bazaaredge.game.Cookie.tick();
         dev.bazaaredge.game.Flippers.tick();
         while (panelKey.consumeClick()) togglePanel();
         while (settingsKey.consumeClick()) openSettings = true;
@@ -248,6 +249,10 @@ public class BazaarEdge implements Hooks {
         if (mc.player == null) return;
         Session.start();
         Guide.Step step = Guide.update(Menu.current());
+        if (step != null && step.chatPrefill() == null && dev.bazaaredge.game.Cookie.missing()) {
+            Fx.info("No cookie buff: " + (step.headline().contains("to a shop") ? "open any shop" : "open the Bazaar at its NPC"));
+            return;
+        }
         String text = step != null && step.chatPrefill() != null ? step.chatPrefill() : "/bz";
         Tracker.startPlacing();
         send(text.substring(1));
@@ -352,6 +357,16 @@ public class BazaarEdge implements Hooks {
                 Tracker.resetSession();
                 Profit.resetSession();
                 return say(src, "Session profit reset.");
+            case "cashout":
+                dev.bazaaredge.game.CashOut.toggle();
+                return say(src, dev.bazaaredge.game.CashOut.on() ? "Cashing out: sells everything, buys nothing. /bzedge cashout again to stop." : "Buying again.");
+            case "sell": case "hold": {
+                var q = dev.bazaaredge.game.LossGuard.asking();
+                if (q.isEmpty()) q = a[0].equalsIgnoreCase("sell") ? dev.bazaaredge.game.LossGuard.holding() : q;
+                if (q.isEmpty()) return err(src, "Nothing would sell at a loss right now.");
+                dev.bazaaredge.game.LossGuard.choose(q.get(0), a[0].equalsIgnoreCase("sell"));
+                return say(src, (a[0].equalsIgnoreCase("sell") ? "Selling " : "Holding ") + q.get(0).name() + " (" + q.get(0).amount() + ").");
+            }
             case "dump": return dump(src);
             case "settings": openSettings = true; return 1;
             case "dashboard": openDashboard = true; return 1;
@@ -396,7 +411,7 @@ public class BazaarEdge implements Hooks {
                 + ", you check every " + Text.minutes(s.checkEveryMinutes / 60) + ", risk " + s.riskAversion
                 + ", NPC flips " + (s.npcFlips ? "on" : "off"));
         say(src, "Change: /bzedge purse <25m|auto>, slots <n>, tax <percent>, fill <minutes>, check <minutes>, risk <0-5>, npc <on|off>");
-        say(src, "Also: /bzedge settings, dashboard, stats, " + (dev.bazaaredge.game.Flippers.available() ? "flippers, " : "") + "top, skip/unskip <item>, session (reset), test (popup), dump (bug report), reload");
+        say(src, "Also: /bzedge settings, dashboard, stats, " + (dev.bazaaredge.game.Flippers.available() ? "flippers, " : "") + "top, cashout, skip/unskip <item>, session (reset), test (popup), dump (bug report), reload");
         say(src, "Session profit " + (Tracker.sessionProfit() >= 0 ? "+" : "") + Text.coins(Tracker.sessionProfit())
                 + ", all time " + (Tracker.allTimeProfit() >= 0 ? "+" : "") + Text.coins(Tracker.allTimeProfit()));
         return 1;

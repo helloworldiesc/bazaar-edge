@@ -99,6 +99,24 @@ public final class History {
         return new Stats(n, up / hours, down / hours, median(bids, nb), median(asks, na), vol);
     }
 
+    /**
+     * How far both prices are from where they were 30 to 120 minutes ago, as {buy, sell} (-0.1 = 10% lower), or null
+     * without half an hour of that history.
+     */
+    public synchronized double[] trend(String id, double bidNow, double askNow) {
+        Series s = series.get(id);
+        if (s == null || lastMinute == 0 || bidNow <= 0 || askNow <= 0) return null;
+        float[] bids = new float[90], asks = new float[90];
+        int n = 0;
+        for (long m = lastMinute - 119; m <= lastMinute - 30; m++) {
+            int i = (int) Math.floorMod(m, (long) MINUTES);
+            if (s.minute[i] != m || s.bid[i] <= 0 || s.ask[i] <= 0) continue;
+            bids[n] = s.bid[i];
+            asks[n++] = s.ask[i];
+        }
+        return n < 30 ? null : new double[]{bidNow / median(bids, n) - 1, askNow / median(asks, n) - 1};
+    }
+
     private static double median(float[] v, int n) {
         if (n == 0) return Double.NaN;
         float[] c = Arrays.copyOf(v, n);

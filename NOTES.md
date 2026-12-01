@@ -3,6 +3,17 @@
 The newest entry is posted on the Discord when it's published. Start a new entry with ## and a title that's different
 from the last one; changing an old entry posts nothing.
 
+## Cash out, and asking before a loss
+- Cash out: the gold button on the panel. Stops buying, walks you through cancelling your buy orders, and sells what you hold.
+- Before anything is listed at a real loss, the panel asks: Sell or Hold. Held items wait until they're back near what they cost.
+- Skips items whose prices are dropping on both sides, and tells you to cancel buy orders for them.
+- Most in one item: an optional cap on how much of your coins goes into a single item.
+- Big orders are no longer placed and cancelled over and over.
+- Works without a Cookie Buff: sends you to the Bazaar's NPC and uses the menus' own buttons.
+- Move HUD: the panel, the inventory card and the sign helper too.
+- Share your all-time stats on the Discord: Stats, Overview.
+- Live flippers and the leaderboard no longer forget people.
+
 ## Fixed: clicks that did nothing in other menus
 - Buttons from a closed Bazaar Edge panel could still catch clicks in other menus and in chat. They no longer do.
 

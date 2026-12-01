@@ -56,6 +56,35 @@ public final class FlexScreen extends Screen {
                 flips + (flips == 1 ? " flip in " : " flips in ") + time + (Double.isNaN(rate) ? "" : ", " + Overlay.signed(rate) + "/h"), o);
     }
 
+    /** Everything since you started, or null when there's nothing to share. */
+    public static FlexScreen allTime(Screen parent) {
+        Tracker.Book b = Tracker.book();
+        if (!allTimeWorthIt()) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("kind", "alltime");
+        o.addProperty("profit", b.allTimeProfit);
+        o.addProperty("flips", b.flips);
+        String detail = b.flips + (b.flips == 1 ? " flip" : " flips");
+        String item = b.bestFlipName == null ? "" : b.bestFlipName.replaceAll("[^A-Za-z0-9 '+.:\\-]", "").trim();
+        if (b.bestFlip >= 1 && item.length() >= 2 && item.length() <= 48) {
+            o.addProperty("best", b.bestFlip);
+            o.addProperty("bestItem", item);
+            detail += ", best " + Overlay.signed(b.bestFlip) + " (" + item + ")";
+        }
+        // the item that made the most
+        Tracker.ItemBook top = null;
+        for (Tracker.ItemBook i : b.items.values()) if (i.name != null && (top == null || i.profit > top.profit)) top = i;
+        String topItem = top == null ? "" : top.name.replaceAll("[^A-Za-z0-9 '+.:\\-]", "").trim();
+        if (top != null && top.profit >= 1 && topItem.length() >= 2 && topItem.length() <= 48) {
+            o.addProperty("top", top.profit);
+            o.addProperty("topItem", topItem);
+            detail += ", top earner " + topItem + " (" + Overlay.signed(top.profit) + ")";
+        }
+        return new FlexScreen(parent, Overlay.signed(b.allTimeProfit) + " all time", detail, o);
+    }
+
+    public static boolean allTimeWorthIt() { return Flippers.available() && Tracker.allTimeProfit() >= 1 && Tracker.book().flips >= 1; }
+
     public static boolean sessionWorthIt() { return Flippers.available() && Tracker.sessionProfit() >= 1 && Tracker.sessionFlips() >= 1; }
 
     private void post() {

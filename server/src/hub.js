@@ -52,6 +52,9 @@ export class Hub {
     return this.passBook;
   }
 
+  /** Something that's only in memory and still needed. */
+  remembers() { return this.board.flippers.size > 0 || [...this.nonces.values()].some((until) => until > this.now()); }
+
   features() { return { flex: !!this.env.WINS_WEBHOOK, leaderboard: !!this.env.LEADERBOARD_WEBHOOK }; }
 
   async handle(ip, path, body) {
@@ -213,10 +216,19 @@ export class Hub {
     const { BOT_TOKEN, COUNTER_CHANNEL_ID } = this.env;
     if (!BOT_TOKEN || !COUNTER_CHANNEL_ID) return;
     const name = `🟢│Live flippers: ${this.board.flippers.size}`;
-    if ((await this.storage.get('counter')) === name) return;
-    const res = await this.fetch('https://discord.com/api/v10/channels/' + COUNTER_CHANNEL_ID, { method: 'PATCH',
-      headers: { authorization: 'Bot ' + BOT_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-    if (res.ok) await this.storage.put('counter', name);
+    const url = 'https://discord.com/api/v10/channels/' + COUNTER_CHANNEL_ID;
+    const headers = { authorization: 'Bot ' + BOT_TOKEN, 'content-type': 'application/json' };
+    const said = async (what, res) => console.error(`counter: ${what}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    // what Discord shows now, not what was sent last: a name changed by hand or lost on the way gets put right
+    const now = await this.fetch(url, { headers });
+    if (!now.ok) await said('read', now);
+    else {
+      const shown = (await now.json()).name;
+      if (shown === name) return;
+      console.log(`counter: "${shown}" -> "${name}"`);
+    }
+    const res = await this.fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ name }) });
+    if (!res.ok) await said('rename', res);
   }
 
   async leaderboard(now) {
@@ -282,6 +294,18 @@ export function flexEmbed(player, b, supporter = false) {
   if (b.kind === 'sale') {
     if (typeof b.item !== 'string' || !/^[A-Za-z0-9 '+.:\-]{2,48}$/.test(b.item) || !Number.isSafeInteger(b.qty) || b.qty < 1 || b.qty > 1e6) return null;
     return { author, footer, color: GREEN, title: `${coins(b.profit)} on one flip`, description: `Sold **${b.qty.toLocaleString('en-US')}x ${plain(b.item)}**` };
+  }
+  if (b.kind === 'alltime') {
+    if (!Number.isSafeInteger(b.flips) || b.flips < 1 || b.flips > 1e7) return null;
+    const fields = [{ name: 'Flips', value: b.flips.toLocaleString('en-US'), inline: true }];
+    const item = (name, label, value) => {
+      if (name === undefined && value === undefined) return true;
+      if (typeof name !== 'string' || !/^[A-Za-z0-9 '+.:\-]{2,48}$/.test(name) || !fin(value) || value < 1 || value > 1e11) return false;
+      fields.push({ name: label, value: `${coins(value)} (${plain(name)})`, inline: true });
+      return true;
+    };
+    if (!item(b.bestItem, 'Best flip', b.best) || !item(b.topItem, 'Top earner', b.top)) return null;
+    return { author, footer, color: AMBER, title: `${coins(b.profit)} all time`, fields };
   }
   if (b.kind === 'session') {
     if (!Number.isSafeInteger(b.flips) || b.flips < 1 || b.flips > 1e5 || !Number.isSafeInteger(b.minutes) || b.minutes < 1 || b.minutes > 1e5) return null;

@@ -26,6 +26,7 @@ public final class Session {
     public static void stop() {
         if (!active) return;
         active = false;
+        CashOut.stop();
         double profit = Tracker.sessionProfit(), hours = Tracker.sessionHours();
         String summary = "Session over: " + (profit >= 0 ? "+" : "") + Text.coins(profit) + " in " + Text.minutes(hours)
                 + (hours > 0.05 ? " (" + Text.coins(profit / hours) + "/h)" : "") + ", " + Tracker.sessionFlips() + " flips"
@@ -34,6 +35,12 @@ public final class Session {
         if (Minecraft.getInstance().player != null)
             Minecraft.getInstance().player.sendSystemMessage(Component.literal("[Bazaar Edge] ").withStyle(ChatFormatting.AQUA)
                     .append(Component.literal(summary).withStyle(ChatFormatting.WHITE)));
+        double[] open = CashOut.openBuys();
+        if (open[0] > 0 && Minecraft.getInstance().player != null)
+            Minecraft.getInstance().player.sendSystemMessage(Component.literal("[Bazaar Edge] ").withStyle(ChatFormatting.AQUA)
+                    .append(Component.literal((int) open[0] + (open[0] == 1 ? " buy order is" : " buy orders are") + " still up with " + Text.coins(open[1])
+                            + " in " + (open[0] == 1 ? "it" : "them") + ". They can fill while you're away, even if the price drops. Cash out closes them.")
+                            .withStyle(ChatFormatting.YELLOW)));
     }
 
     /** After a live update: continue the session that was running, without resetting its numbers. */

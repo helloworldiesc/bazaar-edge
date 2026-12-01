@@ -107,6 +107,12 @@ public final class Store {
         public boolean flippersAsked = false;
         /** Limit saver: smaller buy orders for items that barely fill, so relisting them uses less of the daily limit. */
         public boolean limitSaver = false;
+        /** Ask before listing anything at a real loss. */
+        public boolean lossGuard = true;
+        /** Items being held until they're back near what they cost: name key -> name. */
+        public java.util.Map<String, String> holding = new java.util.LinkedHashMap<>();
+        /** Where the panel, the inventory card and the sign helper sit, as fractions of the room they have. -1 = automatic. */
+        public double panelX = -1, panelY = -1, cardX = -1, cardY = -1, signX = -1, signY = -1;
         /** On the Discord leaderboard (only with your name shown). */
         public boolean leaderboard = false;
         /** The live flippers line in the panel. */

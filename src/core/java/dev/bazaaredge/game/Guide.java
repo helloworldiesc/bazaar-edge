@@ -221,6 +221,7 @@ public final class Guide {
     private static boolean cancelCooling() {
         return lastCancelAt > Orders.addedAt() && Store.settings.orderSlots - Orders.mine().size() > 0;
     }
+    private static final Set<String> fallingSaid = new HashSet<>(); // told you once it's dropping
     private static String lastGapLog = "";
     private static boolean invFull;
 
@@ -277,7 +278,7 @@ public final class Guide {
     /** The risky flip to ask you about right now, or null. */
     public static Flip riskyOffer() {
         Poller.Snapshot s = Poller.snapshot();
-        Flip r = s == null ? null : s.plan().riskyOffer();
+        Flip r = s == null || CashOut.on() ? null : s.plan().riskyOffer();
         if (r == null || riskyDeclined.contains(r.id()) || riskyAccepted.contains(r.id()) || skipped.contains(r.id())) return null;
         if (riskyAnnounced.add(r.id())) Fx.info("Risky flip found: " + r.name());
         return r;
@@ -380,14 +381,46 @@ public final class Guide {
         return false;
     }
 
+    /** The flip for an order that's up, counting the coins in it: your free coins alone may not buy one, but it's paid for. */
+    private static Flip liveFor(Orders.Order o) {
+        return Poller.liveFlip(o.id, Double.isNaN(o.price) ? 0 : Math.max(0, o.amount - Math.max(0, o.filled)) * o.price);
+    }
+
+    private static Poller.Snapshot fallingFor;
+    private static final Map<String, double[]> fallingBy = new java.util.HashMap<>();
+    private static final double[] STEADY = {};
+
+    /** {buy, sell} change when this item's prices are both dropping, else null. Worked out once per price update. */
+    private static double[] falling(String id) {
+        Poller.Snapshot s = Poller.snapshot();
+        if (s == null || id == null) return null;
+        if (s != fallingFor) { fallingFor = s; fallingBy.clear(); }
+        double[] f = fallingBy.computeIfAbsent(id, k -> {
+            double[] t = s.finder().falling(s.market().products.get(k));
+            return t == null ? STEADY : t;
+        });
+        return f == STEADY ? null : f;
+    }
+
+    /** A buy order of yours to cancel whether or not it was outbid: you're cashing out, or the price is dropping. */
+    private static boolean pull(Orders.Order o) {
+        return o != null && o.mine && o.side == Orders.Side.BUY && !o.full() && !o.claimable && (CashOut.on() || falling(o.id) != null);
+    }
+
+    private static String pullWhy(Orders.Order o) {
+        if (CashOut.on()) return "Cashing out: frees " + Text.coins(Math.max(0, o.amount - Math.max(0, o.filled)) * o.price);
+        double[] f = falling(o.id);
+        return f == null ? "" : String.format("Price falling: buy %.0f%%, sell %.0f%% in 1-2 hours. Cancel before it fills", f[0] * 100, f[1] * 100);
+    }
+
     /** What's claimed and can be listed now: nothing once the daily sell limit is reached (it stays remembered). */
     private static Map<String, Long> listable() {
         if (Limit.noSell()) return Map.of();
-        if (!Store.settings.npcFlips && guarded.isEmpty()) return toSell;
+        if (!Store.settings.npcFlips && guarded.isEmpty() && !Store.prefs.lossGuard) return toSell;
         Map<String, Long> out = new LinkedHashMap<>();
         for (Map.Entry<String, Long> e : toSell.entrySet()) {
             String nm = displayNames.getOrDefault(e.getKey(), e.getKey());
-            if (!Poller.npcBetter(Poller.idForName(nm)) && !isGuarded(nm)) out.put(e.getKey(), e.getValue());
+            if (!Poller.npcBetter(Poller.idForName(nm)) && !isGuarded(nm) && !LossGuard.blocks(nm, e.getValue())) out.put(e.getKey(), e.getValue());
         }
         return out;
     }
@@ -485,7 +518,7 @@ public final class Guide {
 
     private static Flip computePick() {
         Poller.Snapshot s = Poller.snapshot();
-        if (s == null || Limit.noBuy() || Limit.savingForSells()) return null;
+        if (s == null || CashOut.on() || Limit.noBuy() || Limit.savingForSells()) return null;
         double coins = Store.settings.purse * 0.99; // a little headroom: the purse moves between reads
         if (focusId != null && !skipped.contains(focusId) && !Poller.orderedIds.contains(focusId)) {
             Flip live = liveFor(focusId);
@@ -608,7 +641,9 @@ public final class Guide {
         // opens, which would look like a different step (the item now only in your inventory). Hold the step until
         // the next menu arrives
         if (m != null && m.screen == clickedScreen && System.currentTimeMillis() - clickedAt < 1500) return last;
-        Step s = compute(m);
+        LossGuard.begin();
+        Step s = Cookie.adapt(compute(m), m);
+        LossGuard.end();
         // a step that changes right after a menu opens is what makes the box take a detour: note it in the game log
         long now = System.currentTimeMillis();
         if (m != null) {
@@ -700,16 +735,23 @@ public final class Guide {
             if ((o.claimable || o.full()) && !(noRoom && o.side == Orders.Side.BUY)) { claim = o; break; }
         // 2. claimed items to sell
         pruneToSell();
+        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK) LossGuard.blocks(it.name(), it.units()); // ask about these too
         Map<String, Long> canList = listable();
         String sellKey = canList.isEmpty() ? null : canList.keySet().iterator().next();
         // 3. undercut orders: relist the ones worth the coins; cancel the ones that block a slot for nothing
-        Orders.Order fix = null, drop = null;
+        Orders.Order fix = null, drop = null, pull = null;
         ignoredSmall.clear();
         inWar.clear();
         coopBlocked.clear();
         boolean needSlot = slotsFull() && (waitingPick() != null || !waitingForSlot().isEmpty());
         for (Orders.Order o : Orders.managed()) {
+            if (pull(o)) {
+                if (!CashOut.on() && fallingSaid.add(o.id)) Fx.info("Price falling: cancel " + o.name);
+                if (pull == null || o.amount * o.price > pull.amount * pull.price) pull = o; // the most coins first
+                continue;
+            }
             if (!o.undercut()) continue;
+            if (o.mine && o.side == Orders.Side.SELL && LossGuard.blocks(o.name, o.amount - Math.max(0, o.filled))) continue;
             // it couldn't be relisted today: leave it up, it can still fill
             if (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy() || Limit.savingForSells()) continue;
             if (behindYourOwn(o)) continue; // the one ahead of it is the one that matters
@@ -723,12 +765,13 @@ public final class Guide {
             // clicks and barely sells; you stay queued right behind the top, so leave it a while
             if (Tracker.placedRecently(o.side, o.name, 12) >= 3) { inWar.add(o); continue; }
             if (worthFixing(o)) { if (fix == null) fix = o; continue; }
-            boolean stale = o.side == Orders.Side.BUY && Poller.liveFlip(o.id) == null;
+            boolean stale = o.side == Orders.Side.BUY && liveFor(o) == null;
             if (stale || needSlot) {
                 // the smallest one goes first: it frees a slot for the least loss
                 if (drop == null || stake(o) < stake(drop)) drop = o;
             } else ignoredSmall.add(o); // a small stake, not worth your clicks: left alone, and said so
         }
+        if (pull != null) { drop = pull; fix = null; } // before any relist: it could fill any moment
         // nothing else to do: your clicks are free while you wait, so relist the undercuts normally left alone too,
         // the most at stake first (Settings > Orders). That includes undercut wars: a relist only moves your price by
         // 0.1, so while idle, staying on top is worth the clicks
@@ -739,7 +782,7 @@ public final class Guide {
             cands.addAll(inWar);
             for (Orders.Order o : cands) {
                 double st = stake(o);
-                if (st > 0 && (o.side == Orders.Side.SELL || Poller.liveFlip(o.id) != null) && (fix == null || st > stake(fix))) fix = o;
+                if (st > 0 && (o.side == Orders.Side.SELL || liveFor(o) != null) && (fix == null || st > stake(fix))) fix = o;
             }
             if (fix != null) { ignoredSmall.remove(fix); inWar.remove(fix); idleFix = fix; }
         }
@@ -823,6 +866,7 @@ public final class Guide {
         // here (otherwise this sends you back to the orders, and that sends you out again)
         boolean cancelNext = !(cancelCooling() && currentPick() != null);
         if (fix != null && cancelNext) { stepItem = fix.id; return goToOrders(m, (fix.matched ? "Matched: " : "Undercut: ") + fix.name); }
+        if (drop != null && cancelNext && pull(drop)) return goToOrders(m, "Cancel " + drop.name, pullWhy(drop));
         if (drop != null && cancelNext) return goToOrders(m, "Undercut: " + drop.name, drop.side == Orders.Side.SELL
                 ? "Small order blocking a slot a better flip needs. Cancel it; the items come back to sell"
                 : "Not worth outbidding now. Cancel it to free " + Text.coins(drop.amount * drop.price) + " and a slot");
@@ -861,7 +905,16 @@ public final class Guide {
     private static Step waiting(Menu m) {
         boolean inMenu = m != null && m.isBazaar();
         List<String> d = new ArrayList<>();
-        d.add(waitReason());
+        String head = "Waiting for fills";
+        if (CashOut.on()) {
+            boolean offers = !Orders.mine().isEmpty();
+            if (!offers && LossGuard.asking().isEmpty()) CashOut.finished(); else CashOut.working();
+            head = offers ? "Waiting for your sell offers" : LossGuard.asking().isEmpty() ? "Cashed out" : "Waiting for your answer";
+            d.add(offers ? Orders.mine().size() + " up, " + Text.coins(CashOut.offersWorth()) + " when they sell" : Text.coins(Store.settings.purse) + " in your purse");
+            if (!offers && !LossGuard.holding().isEmpty()) d.add("Holding " + LossGuard.holding().size() + " (below cost)");
+            if (!offers) d.add("To buy again: Stop on the panel, or /bzedge cashout");
+        } else d.add(waitReason());
+        for (LossGuard.Loss l : LossGuard.asking()) { d.add("Sell " + l.name() + " at a loss (" + l.amount() + ")? Choose on the panel"); break; }
         if (Limit.noSell()) d.add("Leave your sell offers up: they still fill, but can't be relisted today");
         if (coopNote() != null) d.add(coopNote());
         String keep = stockNote();
@@ -871,8 +924,8 @@ public final class Guide {
         if (!Orders.mine().isEmpty()) {
             double left = Math.max(0, Store.settings.checkEveryMinutes * 60 - Orders.minutesSinceRead() * 60);
             d.add("Check again in " + (int) (left / 60) + ":" + String.format("%02d", (int) (left % 60)));
-        } else d.add("Check back in a few minutes");
-        return new Step(inMenu ? closeSlot(m) : -1, inMenu ? "Exit this menu" : "Waiting for fills", d, Tone.GOOD, null, null, ordersCommand(), List.of());
+        } else if (!CashOut.on()) d.add("Check back in a few minutes");
+        return new Step(inMenu ? closeSlot(m) : -1, inMenu ? "Exit this menu" : head, d, Tone.GOOD, null, null, ordersCommand(), List.of());
     }
 
     /** No room for another order right now. */
@@ -904,7 +957,7 @@ public final class Guide {
         if (o.id == null) return true;
         double stake = stake(o);
         if (o.side == Orders.Side.SELL) return stake >= 10_000;          // a sell offer that isn't first won't sell
-        return Poller.liveFlip(o.id) != null && stake >= 25_000;
+        return liveFor(o) != null && stake >= 25_000;
     }
 
     /** Coins riding on an order: a buy order's expected profit, a sell offer's value. */
@@ -940,6 +993,8 @@ public final class Guide {
                 return wrongButton(m, nm, "This is a sell offer, but you're buying " + nm, "Create Buy Order");
         }
         if (flowSell && isGuarded(flowName) && !sellMenu) { endFlow(); return null; } // something else first
+        if (flowSell && !sellMenu && LossGuard.blocks(flowName, toSell.getOrDefault(Poller.nameKey(flowName), 1L))) { endFlow(); return null; }
+        if (!flowSell && CashOut.on()) { endFlow(); return null; }
         if (flowSell ? Limit.noSell() : Limit.noBuy()) { endFlow(); return null; }
         if (flowSell) {
             // a sell offer needs a slot too: if the last one went (say, to a buy order) mid-way, stop steering you to
@@ -982,7 +1037,8 @@ public final class Guide {
     private static List<Stock.Item> waitingForSlot() {
         List<Stock.Item> out = new ArrayList<>();
         if (!slotsFull() || Limit.noSell()) return out;
-        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && it.offerGain() >= Stock.OFFER_GAIN && !Poller.npcBetter(it.id())) out.add(it);
+        for (Stock.Item it : Stock.scan()) if (it.action() != Stock.Action.JUNK && it.offerGain() >= Stock.OFFER_GAIN && !Poller.npcBetter(it.id())
+                && !LossGuard.blocks(it.name(), it.units())) out.add(it);
         return out;
     }
 
@@ -1002,7 +1058,7 @@ public final class Guide {
                 Tone.WARN, null, null, ordersCommand(), List.of()) : null;
         List<Stock.Item> items = Stock.scan();
         for (Stock.Item it : items) {
-            if (it.action() == Stock.Action.JUNK || Poller.npcBetter(it.id()) || isGuarded(it.name())) continue;
+            if (it.action() == Stock.Action.JUNK || Poller.npcBetter(it.id()) || isGuarded(it.name()) || LossGuard.blocks(it.name(), it.units())) continue;
             // worth far more as an offer and no slot to list it: never dump it instantly, wait for a slot
             if (slotsFull() && it.offerGain() >= Stock.OFFER_GAIN) continue;
             if (!needRoom && Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
@@ -1032,7 +1088,7 @@ public final class Guide {
     private static Stock.Item instantHere(Menu m) {
         if (Limit.noSell() || m == null || m.kind != Menu.Kind.ITEM || m.title == null) return null;
         for (Stock.Item it : Stock.scan()) {
-            if (it.action() == Stock.Action.JUNK || it.offerGain() >= Stock.OFFER_GAIN || Poller.npcBetter(it.id())) continue;
+            if (it.action() == Stock.Action.JUNK || it.offerGain() >= Stock.OFFER_GAIN || Poller.npcBetter(it.id()) || LossGuard.blocks(it.name(), it.units())) continue;
             if (Math.max(it.instantValue(), it.offerValue()) < 20_000) continue;
             if (onItemPage(m, it.name())) return it;
         }
@@ -1209,7 +1265,7 @@ public final class Guide {
                 double unitCost = b.heldCost / b.held;
                 double net = price * (1 - Store.settings.tax());
                 if (net < unitCost) {
-                    d.add("Below your cost (" + Text.price(unitCost) + "). Maybe wait.");
+                    d.add("Below your cost (" + Text.price(unitCost) + ")");
                     tone = Tone.WARN;
                 } else d.add("About +" + Text.coins((net - unitCost) * qty) + " after tax");
             }
@@ -1233,6 +1289,8 @@ public final class Guide {
                 if (best != null && !Double.isNaN(Menu.offeredPrice(best))) {
                     // the notes go by the live price, not the price data's (which can be well behind it)
                     double live = Menu.offeredPrice(best);
+                    LossGuard.livePrice(name, live * (1 - Store.settings.tax()));
+                    if (LossGuard.blocks(name, qty)) return lossStep(m, name, qty, prefill);
                     List<String> ld = new ArrayList<>();
                     Tone lt = Tone.NORMAL;
                     ld.add("Live price " + Text.price(live));
@@ -1244,7 +1302,7 @@ public final class Guide {
                     if (b != null && b.held > 0) {
                         double unitCost = b.heldCost / b.held;
                         double net = live * (1 - Store.settings.tax());
-                        if (net < unitCost) { ld.add("Below your cost (" + Text.price(unitCost) + "). Maybe wait."); lt = Tone.WARN; }
+                        if (net < unitCost) { ld.add("Below your cost (" + Text.price(unitCost) + ")"); lt = Tone.WARN; }
                         else ld.add("About +" + Text.coins((net - unitCost) * qty) + " after tax");
                     }
                     return new Step(best.index(), "Click " + best.name(), ld, lt, null, null, prefill, List.of());
@@ -1261,6 +1319,7 @@ public final class Guide {
             }
             case CONFIRM_SELL -> {
                 if (isGuarded(name)) return guardedStep(m, null, price);
+                if (LossGuard.blocks(name, qty)) return lossStep(m, name, qty, prefill);
                 Menu.SlotText s = confirmSlot(m, "sell offer");
                 if (s != null) return new Step(s.index(), "Confirm", plus(d, head), Tone.GOOD, null, null, prefill, List.of());
             }
@@ -1271,6 +1330,12 @@ public final class Guide {
             if (inv != null) return inv;
         }
         return new Step(-1, head, plus(d, "Type /flip"), tone, null, null, prefill, List.of());
+    }
+
+    /** Selling here would lose real money and you haven't said to: point out of the menu and say what the choices are. */
+    private static Step lossStep(Menu m, String name, long qty, String prefill) {
+        LossGuard.Loss l = LossGuard.loss(name, qty);
+        return new Step(closeSlot(m), "Sells at a loss: exit or choose", l == null ? List.of() : LossGuard.lines(l), Tone.WARN, null, null, prefill, List.of());
     }
 
     /** Market Guard refused this price: say why and what the choices are, instead of pointing at a button that won't work. */
@@ -1429,6 +1494,7 @@ public final class Guide {
         if (drop != null && drop.slotIndex >= 0) {
             intendedOrder = drop;
             stepItem = drop.id;
+            if (pull(drop)) return new Step(drop.slotIndex, "Cancel " + drop.name, List.of(pullWhy(drop)), Tone.WARN, null, null, ordersCommand(), marks);
             return new Step(drop.slotIndex, "Cancel: " + drop.name, List.of("Undercut, and outbidding isn't worth it now (thin trading or the gap closed)",
                     "Cancelling refunds " + Text.coins(drop.amount * drop.price) + " and frees a slot"), Tone.WARN, null, null, ordersCommand(), marks);
         }
@@ -1452,28 +1518,28 @@ public final class Guide {
     private static Step orderOptions(Menu m) {
         Orders.Order o = openedOrder != null ? openedOrder : intendedOrder;
         boolean misclick = o != null && intendedOrder != null && (o.side != intendedOrder.side || !o.name.equals(intendedOrder.name))
-                && !o.undercut() && !(o.full() || o.claimable);
+                && !o.undercut() && !pull(o) && !(o.full() || o.claimable);
         if (misclick) {
             Menu.SlotText back = m.find("go back");
             return new Step(back == null ? closeSlot(m) : back.index(), "Wrong order: " + o.name, List.of("This one is fine. Go back and open "
                     + intendedOrder.name), Tone.WARN, null, null, ordersCommand(), List.of());
         }
-        if (o != null && !(o.full() || o.claimable) && (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy())) {
+        if (o != null && !pull(o) && !(o.full() || o.claimable) && (o.side == Orders.Side.SELL ? Limit.noSell() : Limit.noBuy())) {
             Menu.SlotText back = m.find("go back");
             return new Step(back == null ? closeSlot(m) : back.index(), "Don't cancel " + o.name,
                     List.of("It couldn't be relisted until 00:00 GMT, in " + Limit.resetIn(), "Left up, it can still fill"),
                     Tone.WARN, null, null, ordersCommand(), List.of());
         }
         long sinceCancel = System.currentTimeMillis() - cancelClickAt;
-        if (o != null && o.undercut() && sinceCancel > 350 && sinceCancel < 5000) {
+        if (o != null && (o.undercut() || pull(o)) && sinceCancel > 350 && sinceCancel < 5000) {
             Menu.SlotText s = m.find("cancel");
             if (s != null) return new Step(s.index(), "Click Cancel Order again", List.of("Hypixel ignores clicks for a moment after this menu opens"),
                     Tone.WARN, null, null, ordersCommand(), List.of());
         }
-        if (o != null && o.undercut()) {
+        if (o != null && (o.undercut() || pull(o))) {
             Menu.SlotText s = m.find("cancel");
             if (s != null) return new Step(s.index(), "Click Cancel Order",
-                    List.of(worthFixing(o) || isIdleFix(o) ? "Then /flip to relist it" : "Frees the coins and a slot"),
+                    List.of(pull(o) ? pullWhy(o) : worthFixing(o) || isIdleFix(o) ? "Then /flip to relist it" : "Frees the coins and a slot"),
                     Tone.NORMAL, null, null, bz(o.name), List.of());
         }
         if (o != null && o.side == Orders.Side.BUY && (o.full() || o.claimable)) {

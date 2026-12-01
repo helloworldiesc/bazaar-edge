@@ -140,7 +140,18 @@ public final class Finder {
         }
     }
 
+    /** Both prices this far down from 1-2 hours ago: losing 5% or more on a flip is far more likely than usual. */
+    private static final double FALLING = -0.05;
+
+    /** {buy, sell} change when both have been dropping, else null. */
+    public double[] falling(Market.Product p) {
+        if (!s.skipFalling || history == null || p == null) return null;
+        double[] t = history.trend(p.id(), p.topBid(), p.topAsk());
+        return t != null && t[0] < FALLING && t[1] < FALLING ? t : null;
+    }
+
     public Flip orderFlip(Market.Product p, double capital) {
+        capital = Math.min(capital, s.itemCapCoins);
         double bid = p.topBid(), ask = p.topAsk();
         if (bid <= 0 || ask <= 0) return null;
         double buy = round1(bid + 0.1), sell = round1(ask - 0.1);
@@ -165,6 +176,7 @@ public final class Finder {
 
         double perUnit = sell * (1 - s.tax()) - buy;
         if (perUnit <= 0) return null;
+        if (falling(p) != null) return null;
 
         double uBid = undercuts(st, true, p.bidOrders()), uAsk = undercuts(st, false, p.askOrders());
         double inFlow = p.instaSellsWeek() / HOURS_PER_WEEK * shareOnTop(uBid) / learned.buyFactor(p.id());
@@ -204,6 +216,7 @@ public final class Finder {
     private static final int MAX_LOADS = 4;
 
     public Flip npcOrder(Market.Product p, double capital) {
+        capital = Math.min(capital, s.itemCapCoins);
         Market.ItemInfo info = items == null ? null : items.get(p.id());
         if (info == null || info.npcSellPrice() <= 0) return null;
         double bid = p.topBid();
