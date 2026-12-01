@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="preload" href="fonts/montserrat.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css?v=ea4dd16aef">
+<link rel="stylesheet" href="style.css?v=1f4fd80a88">
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>
@@ -28,6 +28,7 @@
     <a href="#install">Install</a>
     <a href="#support">Support</a>
     <a class="discord" href="#discord" hidden>Discord</a>
+    <button type="button" class="play" id="play" aria-pressed="false" hidden>Game of <i>bazaar</i></button>
   </nav>
 </header>
 
@@ -144,11 +145,21 @@
 <section class="finale"><div class="stage" data-scene="word" aria-hidden="true"></div></section>
 </main>
 
+<div class="table" id="table" role="group" aria-label="Game of bazaar" hidden>
+  <p id="score">Round 0</p>
+  <button type="button" id="gPause">Pause</button>
+  <button type="button" id="gShuffle">Shuffle</button>
+  <button type="button" id="gClear">Clear</button>
+  <button type="button" id="gBare" aria-pressed="false">Hide page</button>
+  <button type="button" id="gStop">Stop</button>
+  <p class="how">Press and drag on the wall to put coins down.</p>
+</div>
+
 <footer data-quiet="box">
   <p>Bazaar Edge is a fan-made mod. Not affiliated with, or endorsed by, Hypixel, Mojang or Microsoft.</p>
   <p><a href="https://github.com/helloworldiesc/bazaar-edge">GitHub</a> <a class="discord-link" href="#" hidden>Discord</a> <a href="https://github.com/helloworldiesc/bazaar-edge#live-flippers">Privacy</a></p>
 </footer>
-<script src="wall.js?v=734dfaa4a7"></script>
-<script src="app.js?v=76eb257ab0"></script>
+<script src="wall.js?v=b6670e7810"></script>
+<script src="app.js?v=bf86cc5cc4"></script>
 </body>
 </html>

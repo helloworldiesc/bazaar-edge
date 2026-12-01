@@ -96,6 +96,43 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => {
   if (!chosen && seen && !document.hidden) show(does[(does.findIndex((x) => x.classList.contains('on')) + 1) % does.length]);
 }, 4500);
 
+// ---------------------------------------------------------------- game of bazaar
+
+if (Wall.ok) {
+  const root = document.documentElement;
+  const bare = (on) => {
+    root.classList.toggle('bare', on);
+    $('gBare').textContent = on ? 'Show page' : 'Hide page';
+    $('gBare').setAttribute('aria-pressed', String(on));
+    Wall.life.bare(on);
+  };
+  const stop = () => {
+    if (!Wall.life.on) return;
+    bare(false);
+    Wall.life.stop();
+    root.classList.remove('playing');
+    $('table').hidden = true;
+    $('play').setAttribute('aria-pressed', 'false');
+  };
+  const start = () => {
+    $('table').hidden = false;
+    $('gPause').textContent = 'Pause';
+    $('play').setAttribute('aria-pressed', 'true');
+    root.classList.add('playing');
+    Wall.life.start((g) => { $('score').textContent = `Round ${g.round}, ${g.alive.toLocaleString('en-US')} ${g.alive === 1 ? 'coin' : 'coins'}`; });
+    const at = $('play').getBoundingClientRect();
+    Wall.wave(at.left + at.width / 2, at.top + at.height / 2, { speed: 1300, turn: 1, push: 10 });
+  };
+  $('play').hidden = false;
+  $('play').onclick = () => (Wall.life.on ? stop() : start());
+  $('gPause').onclick = () => { $('gPause').textContent = Wall.life.pause() ? 'Go on' : 'Pause'; };
+  $('gShuffle').onclick = () => Wall.life.shuffle();
+  $('gClear').onclick = () => Wall.life.clear();
+  $('gBare').onclick = () => bare(!root.classList.contains('bare'));
+  $('gStop').onclick = () => { stop(); $('play').focus({ preventScroll: true }); };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (root.classList.contains('bare')) bare(false); else stop(); } });
+}
+
 // ---------------------------------------------------------------- the demo: one flip, played by clicking
 
 const ICON = {

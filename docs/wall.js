@@ -230,6 +230,7 @@
       if (old && c < old.c) { const j = r * old.c + c; if (j < old.n) ang[i] = ((old.ang[j] % TAU) + TAU) % TAU; }
     }
     oc = cols; on = N;
+    if (game) gameSize(game);
     size();
     layout();
   }
@@ -285,6 +286,7 @@
   const SOFT = 64;
   function hush() {
     quiet.fill(0);
+    if (game?.bare) return;
     const sy = scrollY, rh = P * ROW;
     for (let k = 0; k < lines.length; k++) {
       const L = lines[k], pad = L[4], x0 = L[0] - pad, x1 = L[2] + pad, y0 = L[1] - sy - pad * .6, y1 = L[3] - sy + pad * .6;
@@ -504,6 +506,121 @@
     }
   }
 
+  // ------------------------------------------------------------------ game of bazaar: Conway's game of life, in coins
+
+  // Face up is alive. The rules are the real ones (2 or 3 neighbours: stays, exactly 3: a new coin), on the wall's rows and
+  // columns, and the edges meet. New coins are the buy colour, old ones turn gold, and a coin that dies flashes red.
+  let game = null;
+
+  function gameSize(old) {
+    const cell = new Uint8Array(N), age = new Uint16Array(N);
+    if (old) for (let r = 0; r < Math.min(rows, old.rows); r++) for (let c = 0; c < Math.min(cols, old.cols); c++) { cell[r * cols + c] = old.cell[r * old.cols + c]; age[r * cols + c] = old.age[r * old.cols + c]; }
+    Object.assign(game, { cell, age, next: new Uint8Array(N), cols, rows });
+  }
+
+  function gameStep() {
+    const { cell, age, next } = game;
+    let alive = 0;
+    for (let r = 0; r < rows; r++) {
+      const u = (r ? r - 1 : rows - 1) * cols, m = r * cols, d = (r < rows - 1 ? r + 1 : 0) * cols;
+      for (let c = 0; c < cols; c++) {
+        const a = c ? c - 1 : cols - 1, b = c < cols - 1 ? c + 1 : 0, i = m + c;
+        const n = cell[u + a] + cell[u + c] + cell[u + b] + cell[m + a] + cell[m + b] + cell[d + a] + cell[d + c] + cell[d + b];
+        const live = n === 3 || (n === 2 && cell[i]) ? 1 : 0;
+        next[i] = live;
+        alive += live;
+        if (live) { if (cell[i]) age[i] = Math.min(999, age[i] + 1); else { age[i] = 0; hue[i] = 0; } }
+        else if (cell[i]) { hueT[i] = 1; hue[i] = 1; }
+      }
+    }
+    game.cell = next;
+    game.next = cell;
+    game.round++;
+    game.alive = alive;
+    // a market always has someone walking in: now and then a glider enters from an edge
+    if (game.round % 45 === 0 && game.news) gameVisitor();
+  }
+
+  const GLIDER = [[0, 1], [1, 2], [2, 0], [2, 1], [2, 2]];
+  function gameVisitor() {
+    const r0 = Math.random() * rows | 0, c0 = Math.random() * cols | 0, fr = Math.random() < .5, fc = Math.random() < .5, side = Math.random() < .5;
+    for (const [a, b] of GLIDER) {
+      const r = ((side ? 0 : r0) + (fr ? 2 - a : a) + rows) % rows, c = ((side ? c0 : 0) + (fc ? 2 - b : b) + cols) % cols;
+      game.cell[r * cols + c] = 1; game.age[r * cols + c] = 0;
+    }
+  }
+
+  function gameShuffle() {
+    // crowds with quiet streets between them, not an even mess
+    const spots = Array.from({ length: Math.max(4, Math.round(N / 900)) }, () => [Math.random() * cols, Math.random() * rows, 5 + Math.random() * 9]);
+    for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+      let p = .03;
+      for (const [x, y, s] of spots) if ((c - x) ** 2 + (r - y) ** 2 < s * s) { p = .36; break; }
+      game.cell[i] = Math.random() < p ? 1 : 0;
+      game.age[i] = 0;
+    }
+    game.round = 0;
+    game.news = true;
+    gameCount();
+  }
+
+  function gameCount() { game.alive = game.cell.reduce((a, b) => a + b, 0); game.said?.(game); }
+
+  /** Puts coins down where the pointer is. */
+  function gamePlant(x, y) {
+    const r0 = Math.round((y / P + .5) / ROW - .5);
+    for (let r = r0 - 1; r <= r0 + 1; r++) {
+      if (r < 0 || r >= rows) continue;
+      const c0 = Math.round(x / P - (r & 1) * .5);
+      for (let c = c0 - 1; c <= c0 + 1; c++) {
+        if (c < 0 || c >= cols) continue;
+        const i = r * cols + c, dx = X[i] - x, dy = Y[i] - y;
+        if (dx * dx + dy * dy > P * P * 1.1 || (r !== r0 || c !== c0) && Math.random() < .45) continue;
+        game.cell[i] = 1; game.age[i] = 0;
+      }
+    }
+    gameCount();
+    kick();
+  }
+
+  function gamePaint(now) {
+    if (!game.paused && now - game.at > (still.matches ? 650 : game.every)) { game.at = now; gameStep(); game.said?.(game); }
+    if (!game.paused) busyUntil = now + 400;
+    const { cell, age } = game;
+    for (let i = 0; i < N; i++) {
+      pic[i] = cell[i];
+      if (cell[i]) hueT[i] = Math.min(.5, age[i] * .07);
+    }
+  }
+
+  const life = {
+    start(said) {
+      if (game) return;
+      game = { round: 0, alive: 0, at: performance.now() + 700, every: 230, paused: false, news: true, bare: false, said };
+      gameSize();
+      // whatever the coins are showing comes alive, with a little of the market scattered around it
+      for (let i = 0; i < N; i++) game.cell[i] = pic[i] > .5 || Math.random() < .13 ? 1 : 0;
+      gameCount();
+      kick();
+    },
+    stop() {
+      if (!game) return;
+      game = null;
+      born.clear();
+      shots.clear();
+      dirty = true;
+      wave(W / 2, H / 2, { speed: 1300, turn: 1, push: 10 });
+      kick();
+    },
+    pause() { game.paused = !game.paused; kick(); return game.paused; },
+    shuffle() { gameShuffle(); game.at = performance.now(); wave(W / 2, H / 2, { speed: 1600, turn: 0, push: 8 }); kick(); },
+    clear() { game.cell.fill(0); game.age.fill(0); game.round = 0; game.news = false; gameCount(); kick(); },
+    bare(on) { game.bare = on; dirty = true; kick(); },
+    get on() { return !!game; },
+    get board() { return game && { cell: game.cell, cols, rows }; }, // for testing
+    step() { gameStep(); },
+  };
+
   // ------------------------------------------------------------------ waves, the pointer, and the springs
 
   const waves = [];
@@ -535,7 +652,7 @@
 
     // brushing: coins under a moving pointer turn over and slowly turn back, like sequins
     const sp = Math.hypot(pvx, pvy), R = 64;
-    if (sp > 20 && now - pAt < 90) {
+    if (!game && sp > 20 && now - pAt < 90) {
       const rh = P * ROW, r0 = Math.max(0, Math.floor((py - R) / rh)), r1 = Math.min(rows - 1, Math.ceil((py + R) / rh) + 1);
       const c0 = Math.max(0, Math.floor((px - R) / P) - 1), c1 = Math.min(cols - 1, Math.ceil((px + R) / P) + 1);
       for (let r = r0; r <= r1; r++) for (let c = c0, i = r * cols + c0; c <= c1; c++, i++) {
@@ -548,13 +665,14 @@
     light += ((now - pAt < 2500 ? 1 : 0) - light) * Math.min(1, dt * 3);
 
     // a market never sits still: now and then a coin trades
-    if (!still.matches) {
+    if (!still.matches && !game) {
       let trades = dt * N * .0035 + Math.random();
       while (trades-- > 1) { const i = Math.random() * N | 0; if (quiet[i] < .2) { turns[i] += TAU; hueT[i] = Math.random() < .5 ? 0 : .5; } }
     }
 
     let moving = 0;
-    const step = Math.min(dt, 1 / 40), damp = Math.exp(-7.4 * step), bf = Math.exp(-dt * .62);
+    const firm = game ? 3 : 1; // quicker flips, so each round is done before the next one
+    const step = Math.min(dt, 1 / 40), damp = Math.exp(-(game ? 13 : 7.4) * step), bf = Math.exp(-dt * .62);
     for (let i = 0; i < N; i++) {
       brush[i] *= bf;
       const want0 = Math.max(pic[i], brush[i] * .98) * (1 - quiet[i]);
@@ -563,7 +681,7 @@
       if (want === 0 && Math.abs(vel[i]) < .4) hueT[i] += (0 - hueT[i]) * .05; // resting coins show plain edges
       const target = PI * (1 - want) + turns[i];
       const e = target - ang[i];
-      vel[i] += e * (52 + seed[i] * 44) * step;
+      vel[i] += e * (52 + seed[i] * 44) * firm * step;
       vel[i] *= damp;
       ang[i] += vel[i] * step;
       hue[i] += (hueT[i] - hue[i]) * Math.min(1, dt * 7);
@@ -650,7 +768,7 @@
     last = now;
     shownAt = now;
     if (dirty) { hush(); dirty = false; }
-    pictures(now);
+    if (game) gamePaint(now); else pictures(now);
     if (still.matches) snap();
     else if (sim(dt) > N * .01) busyUntil = Math.max(busyUntil, now + 200);
     upload();
@@ -667,7 +785,7 @@
       slow = dt > .024 ? slow + 1 : Math.max(0, slow - 1);
       if (slow > 40 && scale > .55) { scale = Math.max(.55, scale - .15); slow = 0; size(); }
     }
-    if (!still.matches) raf = requestAnimationFrame(frame);
+    if (!still.matches || game && !game.paused) raf = requestAnimationFrame(frame);
   }
 
   addEventListener('scroll', () => { dirty = true; kick(); }, { passive: true });
@@ -677,14 +795,15 @@
     const now = performance.now(), dt = Math.max(4, now - pAt);
     if (px > -900) { pvx = (e.clientX - px) / dt * 1000; pvy = (e.clientY - py) / dt * 1000; }
     px = e.clientX; py = e.clientY; pAt = now;
+    if (game && e.buttons & 1 && !e.target.closest('a,button')) gamePlant(px, py);
     if (!still.matches) kick();
   }, { passive: true });
-  addEventListener('pointerdown', (e) => { if (!e.target.closest('a,button')) wave(e.clientX, e.clientY, { speed: 760, turn: 1, push: 8, reach: 340 }); }, { passive: true });
+  addEventListener('pointerdown', (e) => { if (game && !e.target.closest('a,button')) gamePlant(e.clientX, e.clientY); else if (!e.target.closest('a,button')) wave(e.clientX, e.clientY, { speed: 760, turn: 1, push: 8, reach: 340 }); }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
   still.addEventListener('change', kick);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); canvas.hidden = true; });
 
-  window.Wall = { ok: true, wave, look, relayout: () => { layout(); kick(); },
+  window.Wall = { ok: true, wave, look, life, relayout: () => { layout(); kick(); },
     stats: () => ({ gpu: +gpu.toFixed(2), cpu: +cpu.toFixed(2), coins: N, cols, rows, scale, dpr, quiet: quiet.reduce((a, b) => a + b, 0) | 0, up: pic.reduce((a, b) => a + (b > .5), 0) }),
     start() {
       build();
