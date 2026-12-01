@@ -122,6 +122,26 @@ public final class Poller {
         return productsByKey;
     }
 
+    /**
+     * You just ordered something under a name nothing matches, on the page this flip led you to: that's what the game
+     * calls it. Without this the order isn't recognised, and the same flip is suggested over and over.
+     */
+    public static String learnName(String shown, Flip flip, double price) {
+        Snapshot s = snapshot;
+        Market.Product p = s == null || flip == null ? null : s.market().products.get(flip.id());
+        if (p == null || idForName(shown) != null) return null;
+        // the same words plus some (that's how it was found in the menu), at about this product's price
+        java.util.Set<String> need = new java.util.HashSet<>(java.util.Arrays.asList(nameKey(flip.name()).split(" ")));
+        java.util.Set<String> have = new java.util.HashSet<>(java.util.Arrays.asList(nameKey(shown).split(" ")));
+        if (!have.containsAll(need) || Math.abs(price - p.topBid()) > p.topBid() * 0.02) return null;
+        dev.bazaaredge.engine.Names.seen(flip.id(), shown);
+        Store.prefs.namesSeen.put(flip.id(), shown);
+        Store.saveSettings();
+        productsIndexed = -1;
+        BazaarEdge.LOG.info("[names] {} is called {} in game", flip.id(), shown);
+        return flip.id();
+    }
+
     /** Bazaar product ID for a name as shown in game ("Komodo Dragon Shard" -> SHARD_KOMODO_DRAGON), or null. */
     public static String idForName(String shown) {
         Snapshot s = snapshot;

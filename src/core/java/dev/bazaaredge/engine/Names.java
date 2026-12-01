@@ -34,6 +34,26 @@ public final class Names {
             "HARDENED_MANA", "Hardened Vitality",
             "MANA_VAMPIRE", "Vampiric Vitality");
 
+    /** Shards whose in-game name the product ID doesn't spell. Without these an order isn't recognised as that item. */
+    private static final Map<String, String> SHARDS = Map.ofEntries(
+            Map.entry("ABYSSAL_LANTERN", "Abyssal Lanternfish"), Map.entry("BRUISER", "Zealot Bruiser"),
+            Map.entry("BURNINGSOUL", "Inferno Demonlord"), Map.entry("CINDER_BAT", "Cinderbat"),
+            Map.entry("CROPEETLE", "Beetle"), Map.entry("ENDSTONE_PROTECTOR", "End Stone Protector"),
+            Map.entry("FLIP_FLOPPER", "Flipflopper"), Map.entry("LOTUS_FISH", "Lotusfish"),
+            Map.entry("NIGHT_SQUID", "Inkling"), Map.entry("PACKRAT_SKULL", "Packrat"),
+            Map.entry("PEST", "Field Mouse"), Map.entry("SEA_ARCHER", "Bogged"),
+            Map.entry("SEA_EMPEROR", "Loch Emperor"), Map.entry("SEA_SHINE", "Seashine"),
+            Map.entry("STRIDER_SURFER", "Stridersurfer"), Map.entry("TERMITE", "Earthworm"),
+            Map.entry("WITHER_SPECTER", "Wither Spectre"));
+
+    /** Product ID to in-game name, seen while playing, for a name that isn't covered above. */
+    private static final Map<String, String> SEEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void seen(String id, String name) { SEEN.put(id, Text.strip(name).trim()); }
+
+    /** The name seen in game for this product, or null. */
+    public static String seen(String id) { return SEEN.get(id); }
+
     /**
      * A shorter search for a name the bazaar search didn't find (its wording may differ from ours): the longest word
      * that isn't a level numeral or a filler word. "Bobbin Time III" -> "Bobbin". Null when there's nothing shorter.
@@ -62,6 +82,8 @@ public final class Names {
 
     /** A display name for a product ID the item list doesn't cover. */
     public static String display(String id) {
+        String known = id.startsWith("SHARD_") ? SHARDS.get(id.substring(6)) : null;
+        if (known != null) return known + " Shard";
         // Hypixel marks reworked products with NEW in the ID (ENCHANTMENT_LOOTING_NEW_7 is Looting VII in game)
         id = id.replaceAll("_NEW(?=_[0-9]+$|$)", "");
         if (id.startsWith("SHARD_")) return title(id.substring(6)) + " Shard";

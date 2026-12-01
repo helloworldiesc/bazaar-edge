@@ -381,9 +381,18 @@ public final class Guide {
         return false;
     }
 
+    /** The flip you're in the middle of buying, or null. */
+    static Flip buying() { return flowId == null || flowSell ? null : liveFor(flowId); }
+
     /** The flip for an order that's up, counting the coins in it: your free coins alone may not buy one, but it's paid for. */
     private static Flip liveFor(Orders.Order o) {
-        return Poller.liveFlip(o.id, Double.isNaN(o.price) ? 0 : Math.max(0, o.amount - Math.max(0, o.filled)) * o.price);
+        double inOrder = Double.isNaN(o.price) ? 0 : Math.max(0, o.amount - Math.max(0, o.filled)) * o.price;
+        Poller.Snapshot s = Poller.snapshot();
+        if (s != null && o.id != null && riskyAccepted.contains(o.id)) { // you said yes to it: judged the same way once it's up
+            dev.bazaaredge.engine.Market.Product p = s.market().products.get(o.id);
+            return p == null ? null : s.finder().riskyFlip(p, Math.max((Store.settings.purse + inOrder) * 0.99, 1));
+        }
+        return Poller.liveFlip(o.id, inOrder);
     }
 
     private static Poller.Snapshot fallingFor;
@@ -960,14 +969,22 @@ public final class Guide {
         return liveFor(o) != null && stake >= 25_000;
     }
 
+    /** Why an undercut normally left alone is worth fixing now. */
+    private static String inWarOrSmall(Orders.Order o) {
+        double st = stake(o);
+        String worth = st > 1e15 ? "" : " (" + Text.coins(st) + ")"; // no price: no number
+        return (Tracker.placedRecently(o.side, o.name, 12) >= 3 ? "Undercut a lot" : "Small") + worth + ", but nothing else needs you right now";
+    }
+
     /** Coins riding on an order: a buy order's expected profit, a sell offer's value. */
     private static double stake(Orders.Order o) {
         Poller.Snapshot s = Poller.snapshot();
         Market.Product p = s == null || o.id == null ? null : s.market().products.get(o.id);
-        if (p == null || Double.isNaN(o.price)) return Double.MAX_VALUE;
+        if (Double.isNaN(o.price)) return Double.MAX_VALUE;
         double tax = Store.settings.tax();
         long left = Math.max(1, o.amount - Math.max(0, o.filled));
-        if (o.side == Orders.Side.SELL) return left * o.price * (1 - tax);
+        if (o.side == Orders.Side.SELL) return left * o.price * (1 - tax); // what it's worth doesn't need the market
+        if (p == null) return Double.MAX_VALUE;
         return left * (Poller.sellNow(p) - o.price);
     }
 
@@ -1487,7 +1504,7 @@ public final class Guide {
             String better = betterPrice(fix);
             List<String> fd = new ArrayList<>(List.of((fix.mine ? "Yours " : "Co-op" + (fix.by == null ? "" : " (" + fix.by + ")") + ": ")
                     + Text.price(fix.price) + ". Cancel, then relist" + (better == null ? "" : " at " + better)));
-            if (isIdleFix(fix)) fd.add("Small (" + Text.coins(stake(fix)) + "), but nothing else needs you right now");
+            if (isIdleFix(fix)) fd.add(inWarOrSmall(fix));
             return new Step(fix.slotIndex, (fix.matched ? "Matched: " : "Undercut: ") + fix.name, fd,
                     isIdleFix(fix) ? Tone.NORMAL : Tone.WARN, null, null, ordersCommand(), marks);
         }

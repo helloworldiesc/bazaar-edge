@@ -72,6 +72,8 @@ public final class Store {
          * clicks are free while you wait, and a relist only moves the price by 0.1).
          */
         public boolean idleFixes = true;
+        /** Product ID to the name the game showed for it, for names that couldn't be worked out. */
+        public java.util.Map<String, String> namesSeen = new java.util.HashMap<>();
         /** How much the panel shows: "super" (just the next step), "minimal", "informative" or "elaborate". */
         public String detail = "informative";
         /** Highlight colour slowly cycles through the rainbow. */
@@ -150,6 +152,8 @@ public final class Store {
         } catch (Exception e) {
             BazaarEdge.LOG.warn("Couldn't load saved data, starting fresh", e);
         }
+        if (prefs.namesSeen == null) prefs.namesSeen = new java.util.HashMap<>();
+        prefs.namesSeen.forEach(dev.bazaaredge.engine.Names::seen);
         saveSettings();
     }
 

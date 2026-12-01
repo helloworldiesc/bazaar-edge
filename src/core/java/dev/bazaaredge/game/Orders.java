@@ -225,6 +225,7 @@ public final class Orders {
         addedAt = System.currentTimeMillis();
         List<Order> l = new ArrayList<>(known);
         Order o = new Order(side, name, amount, 0, price, false);
+        if (o.id == null && side == Side.BUY) o.id = Poller.learnName(name, Guide.buying(), price);
         lastPlaced = o;
         l.add(o);
         known = List.copyOf(l);

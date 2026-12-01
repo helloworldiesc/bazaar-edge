@@ -3,6 +3,12 @@
 The newest entry is posted on the Discord when it's published. Start a new entry with ## and a title that's different
 from the last one; changing an old entry posts nothing.
 
+## Fixed: buying the same shard over and over
+- Zealot Bruiser Shard was suggested again and again, then cancelled. The mod now knows its in-game name, and 16 other shards' names.
+- If you buy an item under a name it doesn't know, it can remember it.
+- The huge number on some undercuts is gone.
+- A risky flip you said yes to is no longer told to cancel because it's risky.
+
 ## Cash out, and asking before a loss
 - Cash out: the gold button on the panel. Stops buying, walks you through cancelling your buy orders, and sells what you hold.
 - Before anything is listed at a real loss, the panel asks: Sell or Hold. Held items wait until they're back near what they cost.

@@ -64,6 +64,8 @@ public final class Finder {
     }
 
     public String name(String id) {
+        String seen = Names.seen(id);
+        if (seen != null) return seen;
         Market.ItemInfo i = items == null ? null : items.get(id);
         if (i != null) return i.name();
         return Names.display(id); // shards, enchantment books and essences aren't in the item list

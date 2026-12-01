@@ -196,6 +196,13 @@ tasks.register('engine', JavaExec) {
     if (project.hasProperty('args')) args project.property('args').split(' ')
 }
 
+tasks.register('names', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'NamesCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+
 tasks.register('printClasspath') {
     def cp = sourceSets.core.compileClasspath
     doLast { file("$buildDir/cp.txt").text = cp.files.join(File.pathSeparator) }
