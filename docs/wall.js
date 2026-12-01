@@ -178,13 +178,20 @@
   const fs = compile(gl.FRAGMENT_SHADER, FRAG);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(prog)); return; }
-  gl.useProgram(prog);
-  gl.bindVertexArray(gl.createVertexArray());
-  const U = {};
-  for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
-    const name = gl.getActiveUniform(prog, i).name.replace('[0]', '');
-    U[name] = gl.getUniformLocation(prog, name);
+  const U = {}, aside = gl.getExtension('KHR_parallel_shader_compile');
+  /** The graphics driver builds the shader in the background; asking for anything before it's done would freeze the page. */
+  function whenBuilt(go) {
+    if (aside && !gl.getProgramParameter(prog, aside.COMPLETION_STATUS_KHR) && !gl.isContextLost()) { setTimeout(() => whenBuilt(go), 30); return; }
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(prog)); document.documentElement.classList.add('flat'); return; }
+    gl.useProgram(prog);
+    gl.bindVertexArray(gl.createVertexArray());
+    for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(prog, i).name.replace('[0]', '');
+      U[name] = gl.getUniformLocation(prog, name);
+    }
+    gl.uniform1i(U.uCoin, 0);
+    gl.uniform1i(U.uGlow, 1);
+    go();
   }
   const tex = (unit, min, mag) => {
     const t = gl.createTexture();
@@ -198,15 +205,16 @@
   };
   tex(0, gl.NEAREST, gl.NEAREST);
   tex(1, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
-  gl.uniform1i(U.uCoin, 0);
-  gl.uniform1i(U.uGlow, 1);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
   // ------------------------------------------------------------------ the coins
 
   let W = 0, H = 0, P = 16, cols = 0, rows = 0, N = 0;
   let X, Y, ang, vel, turns, pal, pend, quiet, pic, hueT, hue, brush, seed, coinTex, glowTex;
-  let scale = 1, dpr = 1;
+  // no graphics card behind this: draw far fewer pixels, less often
+  const card = gl.getExtension('WEBGL_debug_renderer_info');
+  const slowCard = /swiftshader|llvmpipe|basic render|software/i.test(card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : '');
+  let scale = slowCard ? .45 : 1, dpr = 1;
   const ROW = 0.8660254, PI = Math.PI, TAU = PI * 2;
 
   function build() {
@@ -595,7 +603,7 @@
 
   const life = {
     start(said) {
-      if (game) return;
+      if (game || !N) return;
       game = { round: 0, alive: 0, at: performance.now() + 700, every: 230, paused: false, news: true, bare: false, said };
       gameSize();
       // whatever the coins are showing comes alive, with a little of the market scattered around it
@@ -628,6 +636,7 @@
 
   /** A ring of flips from a point: `turn` full flips as it passes, or a nudge when it's 0; `gold` leaves coins face up a while. */
   function wave(x, y, { speed = 900, turn = 1, push = 9, reach = 1e4, gold = 0, repaint = false } = {}) {
+    if (!N) return;
     if (still.matches) { if (repaint) pal.fill(1); kick(); return; }
     waves.push({ x, y, r: 0, speed, turn, push, reach, gold, repaint });
     kick();
@@ -727,7 +736,7 @@
     return { bg, back: top.map((v, i) => (day ? v * .96 : v * 1.5 + lin(l.accent)[i] * .012 + .002)), a: lin(l.accent), b: lin(l.gold), c: lin(l.bad), day,
       a8: ints(l.accent), b8: ints(l.gold), c8: ints(l.bad) };
   }
-  let looks = [null, null];
+  let looks = [null, null], started = false;
   function sendLooks() {
     const f = (k) => new Float32Array([...looks[0][k], ...looks[1][k]]);
     gl.uniform3fv(U.uBg, f('bg')); gl.uniform3fv(U.uBack, f('back')); gl.uniform3fv(U.uA, f('a')); gl.uniform3fv(U.uB, f('b')); gl.uniform3fv(U.uC, f('c'));
@@ -736,6 +745,7 @@
   /** A new look rolls out from a point: every coin flips over and comes back in the new metal. */
   function look(l, x, y) {
     const m = metals(l);
+    if (!N) { looks = [m, m]; return; } // not built yet
     if (!looks[1] || x === undefined) { looks = [m, m]; if (pal) pal.fill(1); }
     else { looks = [looks[1], m]; pal.fill(0); pend.fill(0); for (const w of waves) w.repaint = false; wave(x, y, { speed: 1250, turn: 1, push: 14, repaint: true }); }
     sendLooks();
@@ -752,17 +762,17 @@
     asked = false;
     // draw fewer pixels when the graphics card is struggling, and go back up when there's room
     if (gpu > 7 && scale > .45) { scale = Math.max(.45, scale - .15); gpu = 0; size(); }
-    else if (gpu > 0 && gpu < 2.6 && scale < 1) { scale = Math.min(1, scale + .1); gpu = 0; size(); }
+    else if (gpu > 0 && gpu < 2.6 && scale < 1 && !slowCard) { scale = Math.min(1, scale + .1); gpu = 0; size(); }
   }
   let dirty = true, raf = 0, last = 0, busyUntil = 0, slow = 0, shownAt = 0;
   function kick() { busyUntil = performance.now() + 1200; if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 
   function frame(now) {
     raf = 0;
-    if (document.hidden || !looks[1]) return;
+    if (document.hidden || !looks[1] || !N) return; // N: not built yet
     // nothing happening: 30 frames a second is plenty for light drifting over metal
     const calm = now > busyUntil && now - pAt > 1500;
-    if (calm && now - shownAt < 30 && !still.matches) { raf = requestAnimationFrame(frame); return; }
+    if (!still.matches && now - shownAt < (slowCard ? (calm ? 140 : 45) : calm ? 30 : 0)) { raf = requestAnimationFrame(frame); return; }
     const c0 = performance.now();
     const dt = Math.min(.05, Math.max(.001, (now - last) / 1000));
     last = now;
@@ -781,7 +791,7 @@
     cpu = cpu * .9 + (performance.now() - c0) * .1;
     if (time) { gl.endQuery(timer.TIME_ELAPSED_EXT); asked = true; }
     // no timer (some phones and Safari): judge by long frames in a row instead
-    if (!timer && !calm && dt < .05) {
+    if (!timer && !calm) {
       slow = dt > .024 ? slow + 1 : Math.max(0, slow - 1);
       if (slow > 40 && scale > .55) { scale = Math.max(.55, scale - .15); slow = 0; size(); }
     }
@@ -790,7 +800,7 @@
 
   addEventListener('scroll', () => { dirty = true; kick(); }, { passive: true });
   let rt = 0;
-  addEventListener('resize', () => { cancelAnimationFrame(rt); rt = requestAnimationFrame(() => { if (innerWidth !== W || Math.abs(innerHeight - H) > 90) build(); else layout(); kick(); }); });
+  addEventListener('resize', () => { cancelAnimationFrame(rt); rt = requestAnimationFrame(() => { if (!started) return; if (innerWidth !== W || Math.abs(innerHeight - H) > 90) build(); else layout(); kick(); }); });
   addEventListener('pointermove', (e) => {
     const now = performance.now(), dt = Math.max(4, now - pAt);
     if (px > -900) { pvx = (e.clientX - px) / dt * 1000; pvy = (e.clientY - py) / dt * 1000; }
@@ -805,13 +815,15 @@
 
   window.Wall = { ok: true, wave, look, life, relayout: () => { layout(); kick(); },
     stats: () => ({ gpu: +gpu.toFixed(2), cpu: +cpu.toFixed(2), coins: N, cols, rows, scale, dpr, quiet: quiet.reduce((a, b) => a + b, 0) | 0, up: pic.reduce((a, b) => a + (b > .5), 0) }),
-    start() {
+    start() { whenBuilt(() => {
       build();
+      sendLooks();
+      started = true;
       document.fonts?.ready.then(() => { layout(); kick(); });
       new ResizeObserver(() => { layout(); kick(); }).observe(document.body);
       kick();
       wave(W * .06, H * .92, { speed: 1050, turn: 1, push: 12 }); // the whole wall turns over as the page opens
-    },
+    }); },
     /** For testing: run one frame as if `ms` had passed. */
     tick(ms) { last = performance.now() - ms; frame(performance.now()); } };
 })();

@@ -3,32 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bazaar Edge: a free Hypixel SkyBlock bazaar flipping mod</title>
-<meta name="description" content="Bazaar Edge shows you what to buy and sell on the Hypixel SkyBlock bazaar and which slot to click next. Free, and it never clicks for you.">
+<title>Bazaar Edge: Free Hypixel SkyBlock Bazaar Flipping Mod</title>
+<link rel="canonical" href="https://bazaaredge.org/">
+<meta name="description" content="Free bazaar flipping mod for Hypixel SkyBlock. Finds the best bazaar flips for your coins and shows the exact slot to click. It never clicks for you.">
 <meta name="theme-color" content="#070a08">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Bazaar Edge">
+<meta property="og:site_name" content="Bazaar Edge">
+<meta property="og:title" content="Bazaar Edge: Free Hypixel SkyBlock Bazaar Flipping Mod">
 <meta property="og:description" content="Know your next bazaar click. A free flipping mod for Hypixel SkyBlock that never clicks for you.">
 <meta property="og:image" content="https://bazaaredge.org/img/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bazaar Edge. Know your next bazaar click. Free for Hypixel SkyBlock.">
 <meta property="og:url" content="https://bazaaredge.org/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
-<link rel="preload" href="fonts/montserrat.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css?v=1f4fd80a88">
+<link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=0beaf70ed0">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://bazaaredge.org/#site","url":"https://bazaaredge.org/","name":"Bazaar Edge","description":"Free bazaar flipping mod for Hypixel SkyBlock. Finds the best bazaar flips for your coins and shows the exact slot to click. It never clicks for you.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://bazaaredge.org/#mod","name":"Bazaar Edge","url":"https://bazaaredge.org/","description":"Free bazaar flipping mod for Hypixel SkyBlock. Finds the best bazaar flips for your coins and shows the exact slot to click. It never clicks for you.","image":"https://bazaaredge.org/img/preview.png","applicationCategory":"GameApplication","applicationSubCategory":"Minecraft mod","operatingSystem":"Windows, macOS, Linux","softwareRequirements":"Minecraft 26.2 or 26.1.2, Fabric Loader, Fabric API","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar","installUrl":"https://bazaaredge.org/#install","sameAs":["https://github.com/helloworldiesc/bazaar-edge"],"featureList":["Finds bazaar flips for your coins and order slots","Points at the slot to click","Spots undercut orders","Tracks profit after tax","Follows Hypixel's daily bazaar limit","Asks before selling at a loss"]},{"@type":"FAQPage","@id":"https://bazaaredge.org/#questions","mainEntity":[{"@type":"Question","name":"What is bazaar flipping?","acceptedAnswer":{"@type":"Answer","text":"You put up a buy order under the going price, wait for it to fill, then list a sell offer above what you paid. The difference, minus the bazaar tax, is your profit."}},{"@type":"Question","name":"How does Bazaar Edge help me flip?","acceptedAnswer":{"@type":"Answer","text":"It compares every item on the Hypixel SkyBlock bazaar, picks the flips that fit your coins and order slots, and points at each slot to click, from buying to selling."}},{"@type":"Question","name":"Is it allowed on Hypixel?","acceptedAnswer":{"@type":"Answer","text":"Hypixel doesn't approve any mod, so you use it at your own risk. Bazaar Edge shows information and never automates clicks."}},{"@type":"Question","name":"Is it a macro or a bot?","acceptedAnswer":{"@type":"Answer","text":"No. It never clicks or trades. You make every click, and the only command it sends opens a menu when you ask."}},{"@type":"Question","name":"How many coins do I need?","acceptedAnswer":{"@type":"Answer","text":"It plans for whatever you have. More coins and more order slots mean more flips at once."}},{"@type":"Question","name":"Can I lose coins?","acceptedAnswer":{"@type":"Answer","text":"Yes. Prices move, and an order can fill just before one drops. It asks before selling at a real loss and skips items that are falling, but it can't see the future."}},{"@type":"Question","name":"Do I need a Booster Cookie?","acceptedAnswer":{"@type":"Answer","text":"It works without one, but then the bazaar only opens at its NPC in the Hub. With the Cookie Buff you flip from anywhere."}},{"@type":"Question","name":"Which Minecraft versions does it work on?","acceptedAnswer":{"@type":"Answer","text":"Minecraft 26.2 and 26.1.2, on Fabric with Fabric API. It is free on both."}},{"@type":"Question","name":"Will it slow my game?","acceptedAnswer":{"@type":"Answer","text":"/bzedge perf shows how many milliseconds it uses per frame, so you can check for yourself."}},{"@type":"Question","name":"Where do the prices come from?","acceptedAnswer":{"@type":"Answer","text":"Hypixel's public bazaar data, refreshed about every 20 seconds, and the live prices in your own menus."}}]}]}</script>
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="bar">
-  <a class="brand" href="#top"><img src="img/icon-180.png" alt="" width="34" height="34">Bazaar Edge</a>
+  <a class="brand" href="#top"><img src="img/icon-68.webp" alt="" width="34" height="34">Bazaar Edge</a>
   <nav aria-label="Main">
     <a href="#what">What it does</a>
     <a href="#install">Install</a>
     <a href="#support">Support</a>
-    <a class="discord" href="#discord" hidden>Discord</a>
-    <button type="button" class="play" id="play" aria-pressed="false" hidden>Game of <i>bazaar</i></button>
+    <a href="#discord">Discord</a>
+    <button type="button" class="play" id="play" aria-pressed="false">Game of <i>bazaar</i></button>
   </nav>
 </header>
 
@@ -37,7 +44,7 @@
   <div class="stage" data-scene="hero" aria-hidden="true"></div>
   <div class="pitch" data-quiet>
     <h1>Know your next bazaar click.</h1>
-    <p class="lead">A free mod for Hypixel SkyBlock. It works out which flips are worth your coins, then shows you the exact slot to click.</p>
+    <p class="lead">A free bazaar flipping mod for Hypixel SkyBlock. It works out which flips are worth your coins, then shows you the exact slot to click.</p>
     <div class="cta">
       <a class="btn main" href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">Download for 26.2</a>
       <a class="btn" href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">Download for 26.1.2</a>
@@ -76,7 +83,7 @@
     <ul id="does">
       <li data-scene="plan"><button type="button"><b>Plans around your coins</b><span>Orders sized for your purse, slots and time, from live prices and your own fills.</span></button></li>
       <li data-scene="slot"><button type="button"><b>Points at the slot</b><span>The right slot lights up. Amounts and prices are copied for the sign.</span></button></li>
-      <li data-scene="undercut"><button type="button"><b>Catches undercuts</b><span>Says which orders to relist and which to leave alone.</span></button></li>
+      <li data-scene="undercut"><button type="button"><b>Catches undercuts</b><span>Says which orders to relist, and asks before anything sells at a real loss.</span></button></li>
       <li data-scene="profit"><button type="button"><b>Counts real profit</b><span>After tax and cost, with your best earners and your losses.</span></button></li>
       <li data-scene="limit"><button type="button"><b>Minds the daily limit</b><span>Shows how much of Hypixel's 15b a day you have used, relists included.</span></button></li>
       <li data-scene="live"><button type="button"><b>Live flippers</b><span>See who is flipping now. By name, anonymously, or not at all.</span></button></li>
@@ -89,7 +96,7 @@
 
 <section class="pair" id="install">
   <div class="install" data-quiet>
-    <h2>Install</h2>
+    <h2>Install the mod</h2>
     <ol>
       <li><h3>Get a Fabric instance</h3><p>Minecraft 26.2 or 26.1.2 with Fabric API. The Skyblocker Modpack already has both.</p></li>
       <li><h3>Drop in the jar</h3><p>Put <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">the 26.2 jar</a> or <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">the 26.1.2 jar</a> in your <code>mods</code> folder.</p></li>
@@ -113,8 +120,7 @@
   <div class="support" id="support" data-quiet>
     <h2>Support it</h2>
     <p>Every feature is free and stays free. If the mod made you some coins, a tip keeps it going.</p>
-    <a class="btn gold kofi" href="#" hidden>Tip on Ko-fi</a>
-    <p class="soon kofi-soon">Ko-fi opens soon.</p>
+    <a class="btn gold" href="https://ko-fi.com/streliza">Tip on Ko-fi</a>
     <h3>A thank you for any tip</h3>
     <ul class="perks">
       <li>A gold star by your name on the Discord leaderboard and your shared wins</li>
@@ -124,19 +130,25 @@
     <p>Write <code>MC: YourName</code> in your Ko-fi message so the star finds you.</p>
     <p class="names" id="names" hidden></p>
   </div>
-  <div class="join discord" id="discord" data-quiet hidden>
+  <div class="join" id="discord" data-quiet>
     <div class="stage" data-scene="talk" aria-hidden="true"></div>
     <h2>Flip with company</h2>
     <p>Wins, the weekly leaderboard, help, and new versions as they land.</p>
-    <a class="btn main invite" href="#">Join the Discord</a>
+    <a class="btn main" href="https://discord.gg/UkGnsw7CV3">Join the Discord</a>
   </div>
 </section>
 
-<section class="faq" data-quiet>
+<section class="faq" id="questions" data-quiet>
   <h2>Questions</h2>
   <dl>
+    <div><dt>What is bazaar flipping?</dt><dd>You put up a buy order under the going price, wait for it to fill, then list a sell offer above what you paid. The difference, minus the bazaar tax, is your profit.</dd></div>
+    <div><dt>How does Bazaar Edge help me flip?</dt><dd>It compares every item on the Hypixel SkyBlock bazaar, picks the flips that fit your coins and order slots, and points at each slot to click, from buying to selling.</dd></div>
     <div><dt>Is it allowed on Hypixel?</dt><dd>Hypixel doesn't approve any mod, so you use it at your own risk. Bazaar Edge shows information and never automates clicks.</dd></div>
+    <div><dt>Is it a macro or a bot?</dt><dd>No. It never clicks or trades. You make every click, and the only command it sends opens a menu when you ask.</dd></div>
     <div><dt>How many coins do I need?</dt><dd>It plans for whatever you have. More coins and more order slots mean more flips at once.</dd></div>
+    <div><dt>Can I lose coins?</dt><dd>Yes. Prices move, and an order can fill just before one drops. It asks before selling at a real loss and skips items that are falling, but it can't see the future.</dd></div>
+    <div><dt>Do I need a Booster Cookie?</dt><dd>It works without one, but then the bazaar only opens at its NPC in the Hub. With the Cookie Buff you flip from anywhere.</dd></div>
+    <div><dt>Which Minecraft versions does it work on?</dt><dd>Minecraft 26.2 and 26.1.2, on Fabric with Fabric API. It is free on both.</dd></div>
     <div><dt>Will it slow my game?</dt><dd><code>/bzedge perf</code> shows how many milliseconds it uses per frame, so you can check for yourself.</dd></div>
     <div><dt>Where do the prices come from?</dt><dd>Hypixel's public bazaar data, refreshed about every 20 seconds, and the live prices in your own menus.</dd></div>
   </dl>
@@ -157,9 +169,9 @@
 
 <footer data-quiet="box">
   <p>Bazaar Edge is a fan-made mod. Not affiliated with, or endorsed by, Hypixel, Mojang or Microsoft.</p>
-  <p><a href="https://github.com/helloworldiesc/bazaar-edge">GitHub</a> <a class="discord-link" href="#" hidden>Discord</a> <a href="https://github.com/helloworldiesc/bazaar-edge#live-flippers">Privacy</a></p>
+  <p><a href="https://github.com/helloworldiesc/bazaar-edge">GitHub</a> <a href="https://discord.gg/UkGnsw7CV3">Discord</a> <a href="https://github.com/helloworldiesc/bazaar-edge#live-flippers">Privacy</a></p>
 </footer>
-<script src="wall.js?v=b6670e7810"></script>
-<script src="app.js?v=bf86cc5cc4"></script>
+<script src="wall.js?v=027e10b82b"></script>
+<script src="app.js?v=0ed1d3fa1f"></script>
 </body>
 </html>

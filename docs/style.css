@@ -1,5 +1,5 @@
-@font-face { font-family: "Montserrat"; src: url(fonts/montserrat.ttf) format("truetype"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Nunito"; src: url(fonts/nunito.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url(fonts/montserrat.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Nunito"; src: url(fonts/nunito.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 
 /* the palette is one of the mod's own themes; app.js swaps these */
 :root {
@@ -151,6 +151,7 @@ nav a:hover { color: var(--accent); }
 .faq dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 80px; }
 .faq dt { font-size: 1.25rem; margin-bottom: 6px; }
 .faq dd { margin: 0; max-width: 32em; }
+.lost { min-height: 100svh; display: grid; align-content: center; justify-items: start; padding: 0 var(--side); }
 .finale { padding-bottom: 5vh; }
 .finale .stage { height: min(38svh, 20vw); min-height: 150px; }
 footer { background: var(--bottom); border-top: 1px solid var(--edge); display: flex; flex-wrap: wrap; gap: 8px 32px; justify-content: space-between; padding-top: 28px; padding-bottom: 36px; font-size: 1rem; }

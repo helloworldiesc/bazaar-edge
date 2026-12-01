@@ -1,29 +1,20 @@
-// Fill these in and the buttons appear. Empty: they stay hidden.
-const DISCORD = 'https://discord.gg/UkGnsw7CV3';
-const KOFI = 'https://ko-fi.com/streliza';
 const SERVER = 'https://statshandler.stat-handler.workers.dev';
 
 const $ = (id) => document.getElementById(id);
 
-// ---------------------------------------------------------------- links
+// ---------------------------------------------------------------- supporters, asked for once that part is near
 
-if (DISCORD) for (const el of document.querySelectorAll('.discord, .discord-link')) {
-  el.hidden = false;
-  if (el.matches('.discord-link')) el.href = DISCORD;
-}
-if (DISCORD) document.querySelector('.invite').href = DISCORD;
-if (KOFI) {
-  const k = document.querySelector('.kofi');
-  k.href = KOFI;
-  k.hidden = false;
-  document.querySelector('.kofi-soon').hidden = true;
+const near = new IntersectionObserver((l) => {
+  if (!l.some((e) => e.isIntersecting)) return;
+  near.disconnect();
   fetch(SERVER + '/supporters').then((r) => (r.ok ? r.json() : null)).then((d) => {
     const list = (d?.supporters ?? []).filter((n) => /^[A-Za-z0-9_]{2,16}$/.test(n));
     if (!list.length) return;
     $('names').textContent = 'Thank you: ' + list.join(', ');
     $('names').hidden = false;
   }).catch(() => {});
-}
+}, { rootMargin: '600px' });
+near.observe($('support'));
 
 // ---------------------------------------------------------------- looks: the mod's own themes
 // name, background top and bottom, edge, inset, text, grey, accent, good, warn, bad, corner radius, light, glow
@@ -76,7 +67,8 @@ wear(LOOKS.find((l) => l[0] === saved) ?? LOOKS[0]);
 
 // ---------------------------------------------------------------- the wall behind it all
 
-if (Wall.ok) Wall.start();
+// after the words are up: the wall is the heavy part
+if (Wall.ok) requestAnimationFrame(() => setTimeout(() => Wall.start()));
 const pinned = $('pinned'), does = [...document.querySelectorAll('#does li')];
 let chosen = false;
 /** The coins draw the feature being pointed at. */
@@ -98,7 +90,8 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => {
 
 // ---------------------------------------------------------------- game of bazaar
 
-if (Wall.ok) {
+if (!Wall.ok) $('play').hidden = true;
+else {
   const root = document.documentElement;
   const bare = (on) => {
     root.classList.toggle('bare', on);
@@ -115,6 +108,7 @@ if (Wall.ok) {
     $('play').setAttribute('aria-pressed', 'false');
   };
   const start = () => {
+    if (!Wall.stats().coins) return; // still getting ready
     $('table').hidden = false;
     $('gPause').textContent = 'Pause';
     $('play').setAttribute('aria-pressed', 'true');
@@ -123,7 +117,6 @@ if (Wall.ok) {
     const at = $('play').getBoundingClientRect();
     Wall.wave(at.left + at.width / 2, at.top + at.height / 2, { speed: 1300, turn: 1, push: 10 });
   };
-  $('play').hidden = false;
   $('play').onclick = () => (Wall.life.on ? stop() : start());
   $('gPause').onclick = () => { $('gPause').textContent = Wall.life.pause() ? 'Go on' : 'Pause'; };
   $('gShuffle').onclick = () => Wall.life.shuffle();
