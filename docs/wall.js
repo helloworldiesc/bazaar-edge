@@ -266,7 +266,7 @@
         lines.push([b.left + sx, b.top + sy, b.right + sx, b.bottom + sy, 6]);
         continue;
       }
-      for (const t of el.querySelectorAll('h1,h2,h3,p,dt,dd,li,b.line')) {
+      for (const t of el.querySelectorAll('h1,h2,h3,p,dt,dd,li')) {
         if (!t.offsetParent) continue;
         range.selectNodeContents(t);
         for (const b of range.getClientRects()) if (b.width > 2) lines.push([b.left + sx, b.top + sy, b.right + sx, b.bottom + sy, 14]);
@@ -439,7 +439,7 @@
     talk(t, w) {
       const b = (x, y, ww, h, col, tail, k) => { if (k <= 0) return; c2.save(); c2.translate(x, y); c2.scale(k, k); round(-ww / 2, -h / 2, ww, h, 9, col); c2.fillStyle = col; c2.beginPath(); c2.moveTo(tail * ww * .28, h / 2 - 2); c2.lineTo(tail * ww * .44, h / 2 + 12); c2.lineTo(tail * ww * .06, h / 2 - 2); c2.fill(); for (let i = -1; i < 2; i++) disc(i * ww * .22, Math.sin(t * 3 - i) * 1.4, 3.6, '#000'); c2.restore(); };
       b(w * .4, 30, w * .62, 36, MINT, -1, ease(t / .6));
-      b(w * .62, 70, w * .56, 32, GOLD, 1, ease((t - .5) / .6));
+      b(w * .62, 66, w * .56, 32, GOLD, 1, ease((t - .5) / .6));
     },
     word(t, w) {
       c2.textAlign = 'center'; c2.textBaseline = 'middle';
@@ -454,6 +454,9 @@
       c2.fillText('FLIP', w / 2, 50);
     },
   };
+
+  /** How wide each picture has to be to show whole, next to its height of 96. */
+  const FIT = { hero: 104, plan: 84, slot: 84, undercut: 88, profit: 84, live: 90, wins: 80, shield: 84, install: 92, limit: 94, looks: 98, star: 94, talk: 92, word: 84 };
 
   let lastDraw = 0;
   const shots = new Map();   // stage -> { data, w }
@@ -471,23 +474,28 @@
         if (Math.min(b.bottom, H) - Math.max(b.top, 0) < Math.min(b.height, H) * .22) continue;
         born.set(el, (life = { name, at: now }));
       }
-      const w = Math.max(24, Math.min(320, Math.round(G * b.width / b.height)));
+      // the picture keeps its shape: in a box too narrow for it, the canvas grows taller instead of cutting the sides off
+      const fit = FIT[name] ?? 96, m = name === 'hero' ? 0 : 3;
+      let w = Math.min(320, Math.round((G + m * 2) * b.width / b.height) - m * 2), h = G;
+      if (w < fit) { w = fit; h = Math.round((fit + m * 2) * b.height / b.width) - m * 2; }
+      const cw = w + m * 2, ch = h + m * 2;
       let shot = shots.get(el);
       if (!shot || fresh || shot.name !== name) {
-        pad.width = w;
-        pad.height = G;
+        pad.width = cw;
+        pad.height = ch;
         c2.fillStyle = '#000';
-        c2.fillRect(0, 0, w, G);
+        c2.fillRect(0, 0, cw, ch);
+        c2.translate(m, m + Math.round((h - G) / 2));
         SCENES[name]?.(still.matches ? 99 : (now - life.at) / 1000, w);
-        shot = { name, w, data: c2.getImageData(0, 0, w, G).data };
+        shot = { name, w: cw, h: ch, data: c2.getImageData(0, 0, cw, ch).data };
         shots.set(el, shot);
       }
-      const rh = P * ROW, sx = shot.w / b.width, sy = G / b.height, D = shot.data;
+      const rh = P * ROW, sx = shot.w / b.width, sy = shot.h / b.height, D = shot.data;
       const r0 = Math.max(0, Math.floor(b.top / rh)), r1 = Math.min(rows - 1, Math.ceil(b.bottom / rh) + 1);
       const c0 = Math.max(0, Math.floor(b.left / P) - 1), c1 = Math.min(cols - 1, Math.ceil(b.right / P) + 1);
       for (let r = r0; r <= r1; r++) for (let c = c0, i = r * cols + c0; c <= c1; c++, i++) {
         const u = (X[i] - b.left) * sx | 0, v = (Y[i] - b.top) * sy | 0;
-        if (u < 0 || v < 0 || u >= shot.w || v >= G) continue;
+        if (u < 0 || v < 0 || u >= shot.w || v >= shot.h) continue;
         const k = (v * shot.w + u) * 4, red = D[k];
         if (red < 8) continue;
         pic[i] = red / 255;

@@ -77,12 +77,24 @@ wear(LOOKS.find((l) => l[0] === saved) ?? LOOKS[0]);
 // ---------------------------------------------------------------- the wall behind it all
 
 if (Wall.ok) Wall.start();
-const pinned = $('pinned');
-// the feature nearest the middle of the screen decides what the coins draw
-const watch = new IntersectionObserver((list) => {
-  for (const e of list) if (e.isIntersecting) pinned.dataset.scene = e.target.dataset.scene;
-}, { rootMargin: '-48% 0px -48% 0px' });
-for (const a of document.querySelectorAll('.story article')) watch.observe(a);
+const pinned = $('pinned'), does = [...document.querySelectorAll('#does li')];
+let chosen = false;
+/** The coins draw the feature being pointed at. */
+function show(li) {
+  for (const x of does) x.classList.toggle('on', x === li);
+  pinned.dataset.scene = li.dataset.scene;
+}
+for (const li of does) {
+  const b = li.firstElementChild;
+  for (const ev of ['pointerenter', 'focus', 'click']) b.addEventListener(ev, () => { chosen = true; show(li); });
+}
+show(does[0]);
+// until you point at one, it goes through them by itself while it's on screen
+let seen = false;
+new IntersectionObserver((l) => { seen = l.at(-1).isIntersecting; }, { threshold: .35 }).observe(pinned);
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => {
+  if (!chosen && seen && !document.hidden) show(does[(does.findIndex((x) => x.classList.contains('on')) + 1) % does.length]);
+}, 4500);
 
 // ---------------------------------------------------------------- the demo: one flip, played by clicking
 

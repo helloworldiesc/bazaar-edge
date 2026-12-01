@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="preload" href="fonts/montserrat.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=ea4dd16aef">
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>
@@ -48,8 +48,10 @@
 <section class="try" id="try">
   <div class="intro" data-quiet>
     <h2>Flip one, right now.</h2>
-    <p>Click the glowing slot. Buy, claim, list, get undercut, relist, collect. The mod points at every one of those clicks in the real menus.</p>
+    <p>Click the glowing slot. The mod points at every one of these clicks in the real menus.</p>
     <p id="hint" class="hint" aria-live="polite">Made-up items, same idea.</p>
+    <h3>Eleven looks in the mod. Wear one here.</h3>
+    <div class="swatches" id="swatches" role="group" aria-label="Choose a look"></div>
   </div>
   <div class="demo" data-quiet="box" aria-label="Demo of the mod">
     <div class="chest" id="chest">
@@ -67,44 +69,34 @@
   </div>
 </section>
 
-<section class="looks">
-  <div class="intro" data-quiet>
-    <h2>Eleven looks in the mod. Wear one here.</h2>
-    <div class="swatches" id="swatches" role="group" aria-label="Choose a look"></div>
-  </div>
-  <div class="stage" data-scene="looks" aria-hidden="true"></div>
-</section>
-
 <section class="story" id="what">
-  <div class="steps" data-quiet>
-    <article data-scene="plan"><div class="stage mini" data-scene="plan" aria-hidden="true"></div>
-      <h2>Plans around your coins</h2>
-      <p>It watches live prices and how often each item gets undercut, then picks orders that fit your purse, your order slots and the time you have to click. Your own fill times teach it which items really move.</p></article>
-    <article data-scene="slot"><div class="stage mini" data-scene="slot" aria-hidden="true"></div>
-      <h2>Points at the slot</h2>
-      <p>The right slot lights up in the menu, with a short label saying why. On signs, the amount or price is copied, so you paste and press Done.</p></article>
-    <article data-scene="undercut"><div class="stage mini" data-scene="undercut" aria-hidden="true"></div>
-      <h2>Catches undercuts</h2>
-      <p>Undercut orders are marked, and it tells you which ones are worth relisting and which to leave alone.</p></article>
-    <article data-scene="profit"><div class="stage mini" data-scene="profit" aria-hidden="true"></div>
-      <h2>Counts real profit</h2>
-      <p>What you sold for, minus what it cost, after tax. Stats show your best earners, your losses and where your coins are.</p></article>
-    <article data-scene="limit"><div class="stage mini" data-scene="limit" aria-hidden="true"></div>
-      <h2>Minds the daily limit</h2>
-      <p>Hypixel counts about 15b of orders a day, relists included. The panel shows how much you have used, and once it runs out the guide stops you cancelling what you can't list again.</p></article>
-    <article data-scene="live"><div class="stage mini" data-scene="live" aria-hidden="true"></div>
-      <h2>Live flippers</h2>
-      <p>See who else is flipping right now and how they are doing. By name, anonymously, or not at all.</p></article>
-    <article data-scene="wins"><div class="stage mini" data-scene="wins" aria-hidden="true"></div>
-      <h2>Share your wins</h2>
-      <p>Post a flip or a whole session to the Discord from the Stats screen, and join the weekly leaderboard.</p></article>
+  <div class="does" data-quiet>
+    <h2>What it does</h2>
+    <ul id="does">
+      <li data-scene="plan"><button type="button"><b>Plans around your coins</b><span>Orders sized for your purse, slots and time, from live prices and your own fills.</span></button></li>
+      <li data-scene="slot"><button type="button"><b>Points at the slot</b><span>The right slot lights up. Amounts and prices are copied for the sign.</span></button></li>
+      <li data-scene="undercut"><button type="button"><b>Catches undercuts</b><span>Says which orders to relist and which to leave alone.</span></button></li>
+      <li data-scene="profit"><button type="button"><b>Counts real profit</b><span>After tax and cost, with your best earners and your losses.</span></button></li>
+      <li data-scene="limit"><button type="button"><b>Minds the daily limit</b><span>Shows how much of Hypixel's 15b a day you have used, relists included.</span></button></li>
+      <li data-scene="live"><button type="button"><b>Live flippers</b><span>See who is flipping now. By name, anonymously, or not at all.</span></button></li>
+      <li data-scene="wins"><button type="button"><b>Shares your wins</b><span>Post a flip or a session to the Discord, and join the weekly leaderboard.</span></button></li>
+      <li data-scene="shield"><button type="button"><b>Never clicks for you</b><span>It shows information. Every click is yours.</span></button></li>
+    </ul>
   </div>
-  <div class="pin"><div class="stage" id="pinned" data-scene="plan" aria-hidden="true"></div></div>
+  <div class="stage" id="pinned" data-scene="plan" aria-hidden="true"></div>
 </section>
 
-<section class="split never">
-  <div class="stage" data-scene="shield" aria-hidden="true"></div>
-  <div data-quiet>
+<section class="pair" id="install">
+  <div class="install" data-quiet>
+    <h2>Install</h2>
+    <ol>
+      <li><h3>Get a Fabric instance</h3><p>Minecraft 26.2 or 26.1.2 with Fabric API. The Skyblocker Modpack already has both.</p></li>
+      <li><h3>Drop in the jar</h3><p>Put <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">the 26.2 jar</a> or <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">the 26.1.2 jar</a> in your <code>mods</code> folder.</p></li>
+      <li><h3>Type /flip</h3><p>Join SkyBlock and follow the glowing slot. <code>/bzedge</code> shows help.</p></li>
+    </ol>
+    <p class="note">You install it once. New versions swap in while you play, so only install it if you trust the developer. The whole source is <a href="https://github.com/helloworldiesc/bazaar-edge">on GitHub</a>.</p>
+  </div>
+  <div class="never" data-quiet>
     <h2>What it never does</h2>
     <ul>
       <li><b>Never clicks, buys or sells for you.</b> The only command it sends opens a menu, when you type <code>/flip</code> or press its key.</li>
@@ -115,22 +107,9 @@
   </div>
 </section>
 
-<section class="split install flip" id="install">
-  <div data-quiet>
-    <h2>Install</h2>
-    <ol>
-      <li><h3>Get a Fabric instance</h3><p>Minecraft 26.2 or 26.1.2 with Fabric API. The Skyblocker Modpack already has both.</p></li>
-      <li><h3>Drop in the jar</h3><p>Put <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live/bazaar-edge.jar">the 26.2 jar</a> or <a href="https://github.com/helloworldiesc/bazaar-edge/raw/live-26.1.2/bazaar-edge.jar">the 26.1.2 jar</a> in your <code>mods</code> folder.</p></li>
-      <li><h3>Type /flip</h3><p>Join SkyBlock and follow the glowing slot. <code>/bzedge</code> shows help.</p></li>
-    </ol>
-    <p class="note">You install it once. New versions swap in while you play, so only install it if you trust the developer. The whole source is <a href="https://github.com/helloworldiesc/bazaar-edge">on GitHub</a>.</p>
-  </div>
-  <div class="stage" data-scene="install" aria-hidden="true"></div>
-</section>
-
-<section class="split support" id="support">
+<section class="three">
   <div class="stage" data-scene="star" aria-hidden="true"></div>
-  <div data-quiet>
+  <div class="support" id="support" data-quiet>
     <h2>Support it</h2>
     <p>Every feature is free and stays free. If the mod made you some coins, a tip keeps it going.</p>
     <a class="btn gold kofi" href="#" hidden>Tip on Ko-fi</a>
@@ -141,18 +120,15 @@
       <li>The Supporter role in the Discord</li>
       <li>Your name on this page, if your tip is public</li>
     </ul>
-    <p>Write <code>MC: YourName</code> in your Ko-fi message so the star finds you. No perk changes how the mod plays.</p>
+    <p>Write <code>MC: YourName</code> in your Ko-fi message so the star finds you.</p>
     <p class="names" id="names" hidden></p>
   </div>
-</section>
-
-<section class="split flip join discord" id="discord" hidden>
-  <div data-quiet>
+  <div class="join discord" id="discord" data-quiet hidden>
+    <div class="stage" data-scene="talk" aria-hidden="true"></div>
     <h2>Flip with company</h2>
     <p>Wins, the weekly leaderboard, help, and new versions as they land.</p>
     <a class="btn main invite" href="#">Join the Discord</a>
   </div>
-  <div class="stage" data-scene="talk" aria-hidden="true"></div>
 </section>
 
 <section class="faq" data-quiet>
@@ -172,7 +148,7 @@
   <p>Bazaar Edge is a fan-made mod. Not affiliated with, or endorsed by, Hypixel, Mojang or Microsoft.</p>
   <p><a href="https://github.com/helloworldiesc/bazaar-edge">GitHub</a> <a class="discord-link" href="#" hidden>Discord</a> <a href="https://github.com/helloworldiesc/bazaar-edge#live-flippers">Privacy</a></p>
 </footer>
-<script src="wall.js"></script>
-<script src="app.js"></script>
+<script src="wall.js?v=734dfaa4a7"></script>
+<script src="app.js?v=76eb257ab0"></script>
 </body>
 </html>
